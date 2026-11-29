@@ -1,0 +1,32 @@
+#!/bin/bash
+# Removes mkinitcpio presets a kernel left behind, with the images they name.
+# mkinitcpio writes and removes presets itself as kernels come and go; one left
+# over (a kernel package turned into a meta package, as linux-big did) names a
+# kernel image that no longer exists, and `mkinitcpio -P` then fails for every
+# kernel. A preset stays while its image exists or a kernel carries its name.
+shopt -s nullglob
+pkgbases=(/usr/lib/modules/*/pkgbase)
+
+value() { # value FILE NAME: a variable's literal value in a preset, or nothing
+    sed -n "s/^$2=[\"']\{0,1\}\([^\"'\$]*\)[\"']\{0,1\}\$/\1/p" "$1" | tail -n 1
+}
+
+for preset in /etc/mkinitcpio.d/*.preset; do
+    name=${preset##*/}
+    name=${name%.preset}
+    kver=$(value "$preset" ALL_kver)
+    # A version string, a variable or an image that exists is not orphaned.
+    [[ $kver == /* && ! -e $kver ]] || continue
+    if ((${#pkgbases[@]})) && grep -qxF -- "$name" "${pkgbases[@]}"; then
+        continue
+    fi
+    for variable in default_image fallback_image; do
+        image=$(value "$preset" "$variable")
+        if [[ $image == /boot/* && -f $image ]] && rm -f -- "$image"; then
+            echo "Removed $image"
+        fi
+    done
+    if rm -f -- "$preset"; then
+        echo "Removed $preset: its kernel $kver is gone"
+    fi
+done
