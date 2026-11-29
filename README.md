@@ -20,6 +20,7 @@ sudo pacman -S biglinux-improve-compatibility
 | `usr/share/libalpm/scripts/` | The scripts those hooks run |
 | `usr/lib/systemd/*/*.d/`, `usr/lib/systemd/*.conf.d/` | Drop-ins that change units and settings of other packages |
 | `usr/lib/systemd/system/`, `usr/lib/systemd/user/` | Units of this package |
+| `usr/share/systemd/user/` | User units another package stopped shipping, kept so sessions running across that upgrade survive it (`plasma-workspace-x11.target`, removed by Plasma 6.8) |
 | `usr/bin/`, `usr/lib/init/`, `lib/lsb/` | Boot helpers and the Debian init-system-helpers |
 | `usr/local/bin/` | Wrappers found before `/usr/bin` in `PATH` |
 | `etc/` | Linker paths and kernel module options |
