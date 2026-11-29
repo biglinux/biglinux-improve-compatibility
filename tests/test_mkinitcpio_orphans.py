@@ -138,11 +138,18 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.assertTrue(custom.exists())
         self.assertTrue(dotted.exists())
 
-    def test_kernel_copy_stays_with_boot_a_link(self):
+    def link_boot(self):
         (self.root / "boot").rmdir()
         (self.root / "efi").mkdir()
         (self.root / "boot").symlink_to("efi")
+
+    def test_kernel_copy_stays_with_boot_a_link(self):
+        self.link_boot()
         self.test_kernel_copy_between_upgrade_hooks_stays()
+
+    def test_orphan_goes_with_boot_a_link(self):
+        self.link_boot()
+        self.test_orphan_goes_next_to_a_kernel_that_stays()
 
     def test_image_another_preset_names_stays(self):
         kept = self.preset("linux-big72", self.kernel("linux-big72"))

@@ -96,7 +96,7 @@ done
 
 for preset in "${orphans[@]}"; do
     while IFS= read -r image; do
-        [[ $image =~ ^/boot/[A-Za-z0-9._/+-]+$ && -f $image ]] || continue
+        [[ $image == "$boot"/* && $image =~ ^/[A-Za-z0-9._/+-]+$ && -f $image ]] || continue
         [[ -z $unread && ! -v kept_images[$image] ]] || continue
         if rm -f -- "$image"; then
             echo "Removed $image"
