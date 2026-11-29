@@ -1,43 +1,85 @@
 #!/bin/bash
-# Removes mkinitcpio presets a kernel left behind, with their default and
-# fallback initramfs images. mkinitcpio writes and removes presets itself as
-# kernels come and go; one left over (a kernel package turned into a meta
-# package, as linux-big did) names a kernel image that no longer exists, and
-# every `mkinitcpio -P` then ends in an error. A preset stays while its image
-# exists, a kernel carries its name, or its directory holds no kernel at all
-# (/boot not mounted).
+# Removes mkinitcpio presets a kernel left behind, with their initramfs images.
+# mkinitcpio writes and removes presets itself as kernels come and go; one left
+# over (a kernel package turned into a meta package, as linux-big did) names a
+# kernel image that no longer exists, and every `mkinitcpio -P` then ends in an
+# error. A preset goes only when each kernel it builds for is a plain path that
+# is gone, from a directory that still holds a kernel (/boot mounted), and no
+# installed kernel carries its name or that path.
 shopt -s nullglob
-pkgbases=(/usr/lib/modules/*/pkgbase)
 
-value() { # value FILE NAME: the last assignment's value when it is a plain path
-    sed -n "/^[[:space:]]*$2=/h; \${x; s/^[[:space:]]*$2=[\"']\{0,1\}\([A-Za-z0-9._\/+-]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\1/p}" "$1"
+# Installed kernels by package and by kernel name. mkinitcpio copies each one to
+# /boot/vmlinuz-<name>, which a kernel upgrade removes until mkinitcpio's
+# install hook, after this one, copies it back.
+declare -A installed
+for file in /usr/lib/modules/*/pkgbase /usr/lib/modules/*/kernelbase; do
+    IFS= read -r base <"$file"
+    [[ -n $base ]] && installed[$base]=1
+done
+
+read_preset() { # read_preset FILE: "kver<TAB>path" and "image<TAB>path" per preset
+    # Sourced, as mkinitcpio reads it; a preset's own kernel comes before ALL_kver.
+    (
+        # shellcheck source=/dev/null
+        . "$1" >/dev/null || exit 1
+        for p in "${PRESETS[@]}"; do
+            kver=${p}_kver
+            image=${p}_image
+            kernel=${!kver:-$ALL_kver}
+            named=${!image}
+            # One entry per line: a value spanning lines is not judged here.
+            [[ $kernel$named != *[$'\t\n']* ]] || exit 1
+            # builtin: the preset may define a printf function.
+            builtin printf 'kver\t%s\nimage\t%s\n' "$kernel" "$named"
+        done
+    ) </dev/null 2>/dev/null
+}
+
+gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
+    (($#)) || return 1
+    local kernel kernels
+    for kernel; do
+        [[ $kernel =~ ^/[A-Za-z0-9._/+-]+$ && ! -e $kernel ]] || return 1
+        if [[ $kernel == /boot/vmlinuz-* && -v installed[${kernel#/boot/vmlinuz-}] ]]; then
+            return 1
+        fi
+        # A directory holding no kernel at all: /boot not mounted.
+        kernels=("${kernel%/*}"/vmlinuz*)
+        ((${#kernels[@]})) || return 1
+    done
 }
 
 for preset in /etc/mkinitcpio.d/*.preset; do
     name=${preset##*/}
     name=${name%.preset}
-    kver=$(value "$preset" ALL_kver)
-    # A version string, a value that is not a plain path or an image that exists.
-    [[ $kver == /* && ! -e $kver ]] || continue
-    # A preset's own kernel (default_kver, ...) comes first in mkinitcpio: one
-    # that exists, or is not a plain path, keeps the preset.
-    mapfile -t own_kvers < <(sed -n 's/^[[:space:]]*\([a-z]*_kver\)=.*/\1/p' "$preset" | sort -u)
-    for variable in "${own_kvers[@]}"; do
-        own=$(value "$preset" "$variable")
-        [[ -n $own && ! -e $own ]] || continue 2
-    done
-    kernels=("${kver%/*}"/vmlinuz*)
-    ((${#kernels[@]})) || continue
-    if ((${#pkgbases[@]})) && grep -qxF -- "$name" "${pkgbases[@]}"; then
-        continue
-    fi
-    for variable in default_image fallback_image; do
-        image=$(value "$preset" "$variable")
-        if [[ $image == /boot/* && -f $image ]] && rm -f -- "$image"; then
+    [[ -v installed[$name] ]] && continue
+    # A value computed while sourcing (a variable, a command) is not judged here.
+    grep -v '^[[:space:]]*#' -- "$preset" | grep -q '[$`]' && continue
+    entries=$(read_preset "$preset") || continue
+    kernels=()
+    images=()
+    while IFS=$'\t' read -r kind path; do
+        if [[ $kind == kver ]]; then
+            kernels+=("$path")
+        elif [[ -n $path ]]; then
+            images+=("$path")
+        fi
+    done <<<"$entries"
+    gone "${kernels[@]}" || continue
+    for named in "${images[@]}"; do
+        [[ $named == /* ]] || continue
+        # The directory resolved, so ".." or a linked directory cannot leave /boot;
+        # the name is kept, so a link in /boot goes and not what it points to.
+        image=$(realpath -m -- "${named%/*}/")/${named##*/}
+        [[ $image == /boot/* && -f $image ]] || continue
+        for other in /etc/mkinitcpio.d/*.preset; do
+            [[ $other != "$preset" ]] && grep -qF -- "$named" "$other" && continue 2
+        done
+        if rm -f -- "$image"; then
             echo "Removed $image"
         fi
     done
     if rm -f -- "$preset"; then
-        echo "Removed $preset: its kernel $kver is gone"
+        echo "Removed $preset: the kernel it builds for is gone"
     fi
 done

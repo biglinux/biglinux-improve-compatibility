@@ -17,7 +17,7 @@ class MkinitcpioOrphanTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="mkinitcpio-orphans-")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         (self.root / "etc/mkinitcpio.d").mkdir(parents=True)
         (self.root / "boot").mkdir()
         source = SOURCE.read_text()
@@ -28,7 +28,8 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.script.write_text(source)
 
     def preset(self, name, kver, images=("default",)):
-        lines = [f'ALL_kver="{kver}"', "PRESETS=('default')"]
+        presets = " ".join(f"'{kind}'" for kind in images or ("default",))
+        lines = [f'ALL_kver="{kver}"', f"PRESETS=({presets})"]
         for kind in images:
             suffix = "" if kind == "default" else "-fallback"
             image = self.root / f"boot/initramfs-{name}{suffix}.img"
@@ -70,13 +71,15 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.assertIn("linux-big.preset", output)
 
     def test_value_forms(self):
-        self.kernel("linux-big72")
+        kept = self.kernel("linux-big72")
         gone = f"{self.root}/boot/vmlinuz-gone"
         for text, removed in (
             (f"ALL_kver={gone}\n", True),
             (f"ALL_kver='{gone}'\n", True),
             (f'  ALL_kver="{gone}"  # left over\n', True),
             (f'#ALL_kver="{gone}"\n', False),
+            # Bash keeps a "#" that no blank precedes: not the path checked here.
+            (f"ALL_kver={gone}#rescue\n", False),
             (f'ALL_kver="{gone};"\n', False),
             (f'ALL_kver="{gone}-`uname -r`"\n', False),
             # mkinitcpio sources the preset: the last assignment counts.
@@ -86,9 +89,16 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'ALL_kver="{gone}"\ndefault_kver="{self.root}/boot/vmlinuz-linux-big72"\n', False),
             (f'ALL_kver="{gone}"\ndefault_kver="${{K}}"\n', False),
             (f'ALL_kver="{gone}"\ndefault_kver="{gone}-2"\n', True),
+            (f'ALL_kver="{gone}"\ndefault_kver="6.12.10-1-MANJARO"\n', False),
+            # Its own kernel's directory holds none: not mounted.
+            (f'ALL_kver="{gone}"\ndefault_kver="{self.root}/efi/vmlinuz-x"\n', False),
+            # Quoted, a blank and "#" are part of the path.
+            (f'ALL_kver="{gone} #2"\n', False),
+            (f'ALL_kver="{gone}"\nexport ALL_kver="{kept}"\n', False),
+            (f"PRESETS=('rescue2')\nALL_kver=\"{gone}\"\nrescue2_kver=\"{kept}\"\n", False),
         ):
             preset = self.root / "etc/mkinitcpio.d/gone.preset"
-            preset.write_text(text)
+            preset.write_text("PRESETS=('default')\n" + text)
             self.run_cleanup()
             self.assertEqual(not preset.exists(), removed, text)
 
@@ -110,14 +120,81 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         for preset in (kept, named, version, variable):
             self.assertTrue(preset.exists(), preset.name)
 
+    def test_kernel_copy_between_upgrade_hooks_stays(self):
+        # A kernel upgrade removes /boot/vmlinuz-<kernelbase> until
+        # mkinitcpio's install hook copies it back.
+        self.kernel("linux-big72")
+        modules = self.root / "usr/lib/modules/6.12.60-1-MANJARO"
+        modules.mkdir(parents=True)
+        (modules / "pkgbase").write_text("linux612\n")
+        (modules / "kernelbase").write_text("6.12-x86_64\n")
+        custom = self.preset("custom", self.root / "boot/vmlinuz-6.12-x86_64")
+        self.run_cleanup()
+        self.assertTrue(custom.exists())
+
+    def test_image_another_preset_names_stays(self):
+        kept = self.preset("linux-big72", self.kernel("linux-big72"))
+        shared = self.root / "boot/initramfs-linux-big72.img"
+        orphan = self.root / "etc/mkinitcpio.d/gone.preset"
+        orphan.write_text(
+            "PRESETS=('default')\n"
+            f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+            f'default_image="{shared}"\n'
+        )
+        self.run_cleanup()
+        self.assertFalse(orphan.exists())
+        self.assertTrue(kept.exists())
+        self.assertTrue(shared.exists())
+
+    def test_links_never_lead_out_of_boot(self):
+        self.kernel("linux-big72")
+        out = self.root / "out"
+        out.mkdir()
+        (out / "x.img").write_text("keep")
+        (out / "target.img").write_text("keep")
+        (self.root / "boot/sub").symlink_to("../out")
+        link = self.root / "boot/link.img"
+        link.symlink_to("../out/target.img")
+        preset = self.root / "etc/mkinitcpio.d/gone.preset"
+        preset.write_text(
+            "PRESETS=('default' 'fallback')\n"
+            f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+            f'default_image="{self.root}/boot/sub/x.img"\n'
+            f'fallback_image="{link}"\n'
+        )
+        self.run_cleanup()
+        self.assertFalse(preset.exists())
+        self.assertFalse(link.is_symlink())
+        self.assertTrue((out / "x.img").exists())
+        self.assertTrue((out / "target.img").exists())
+
+    def test_preset_cannot_forge_what_is_read(self):
+        kept = self.kernel("linux-big72")
+        grub = self.root / "boot/grub.cfg"
+        grub.write_text("keep")
+        gone = f"{self.root}/boot/vmlinuz-gone"
+        for text in (
+            # A value spanning lines, shaped like a second entry.
+            f'default_image="{self.root}/boot/initramfs-o.img\nimage\t{grub}"\n',
+            # Its own kernel exists; a printf function must not hide it.
+            f'default_kver="{kept}"\nprintf() {{ echo "kver\t{gone}"; }}\n',
+        ):
+            preset = self.root / "etc/mkinitcpio.d/forged.preset"
+            preset.write_text(f"PRESETS=('default')\nALL_kver=\"{gone}\"\n" + text)
+            self.run_cleanup()
+            self.assertTrue(preset.exists(), text)
+            self.assertTrue(grub.exists())
+
     def test_only_images_under_boot_are_removed(self):
         self.kernel("linux-big72")
         outside = self.root / "outside.img"
         outside.write_text("keep")
         preset = self.root / "etc/mkinitcpio.d/gone.preset"
         preset.write_text(
+            "PRESETS=('default' 'fallback')\n"
             f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
             f'default_image="{outside}"\n'
+            f'fallback_image="{self.root}/boot/../outside.img"\n'
         )
         self.run_cleanup()
         self.assertFalse(preset.exists())
