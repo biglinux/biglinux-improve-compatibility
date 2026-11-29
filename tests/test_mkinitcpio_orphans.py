@@ -155,19 +155,26 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.link_boot("boot partition")
         self.test_orphan_goes_next_to_a_kernel_that_stays()
 
-    def test_file_a_kept_preset_writes_stays(self):
+    def test_file_a_kept_preset_uses_stays(self):
         kernel = self.kernel("linux-big72")
         written = self.root / "boot/written"
         orphan = self.root / "etc/mkinitcpio.d/gone.preset"
-        for setting in (
-            "default_uki",
-            "default_efi_image",
-            "ALL_kerneldest",
-            "default_kerneldest",
+        for line, stays in (
+            (f'default_uki="{written}"', True),
+            (f'default_efi_image="{written}"', True),
+            (f'ALL_kerneldest="{written}"', True),
+            (f'default_kerneldest="{written}"', True),
+            (f'ALL_kver="{written}"', True),
+            (f'default_options="-U {written}"', True),
+            (f'default_options="--uki={written}"', True),
+            (f"default_options=('-S' 'autodetect' '-g' '{written}')", True),
+            # Options naming no file it writes.
+            ('default_options="-S autodetect"', False),
+            ("default_options=('--splash' '/usr/share/splash.bmp')", False),
         ):
             kept = self.preset("linux-big72", kernel)
             with kept.open("a") as text:
-                text.write(f'{setting}="{written}"\n')
+                text.write(line + "\n")
             written.write_text("file")
             orphan.write_text(
                 "PRESETS=('default')\n"
@@ -175,8 +182,8 @@ class MkinitcpioOrphanTests(unittest.TestCase):
                 f'default_image="{written}"\n'
             )
             self.run_cleanup()
-            self.assertFalse(orphan.exists(), setting)
-            self.assertTrue(written.exists(), setting)
+            self.assertFalse(orphan.exists(), line)
+            self.assertEqual(written.exists(), stays, line)
 
     def test_image_another_preset_names_stays(self):
         kept = self.preset("linux-big72", self.kernel("linux-big72"))

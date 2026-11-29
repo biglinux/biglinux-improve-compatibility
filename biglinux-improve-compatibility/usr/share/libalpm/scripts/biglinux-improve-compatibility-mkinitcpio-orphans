@@ -18,7 +18,7 @@ for file in /usr/lib/modules/*/pkgbase /usr/lib/modules/*/kernelbase; do
 done
 boot=$(realpath -m -- /boot/)
 
-read_preset() { # read_preset FILE: "kver", "image" and "output" lines, KIND<TAB>path
+read_preset() { # read_preset FILE: "kver", "image", "output" and "options" lines, KIND<TAB>value
     # Sourced, as mkinitcpio reads it; a preset's own kernel comes before ALL_kver.
     (
         # shellcheck source=/dev/null
@@ -35,11 +35,28 @@ read_preset() { # read_preset FILE: "kver", "image" and "output" lines, KIND<TAB
             dest=${p}_kerneldest
             uki=${!uki}
             dest=${!dest:-$ALL_kerneldest}
+            # Options that may name another file it writes: any but these, split
+            # as mkinitcpio splits them.
+            builtin declare -n given=${p}_options
+            if [[ ${given@a} == *a* ]]; then
+                options=("${given[@]}")
+            else
+                builtin mapfile -d ' ' -t options < <(builtin printf '%s' "$given")
+            fi
+            more=
+            for ((i = 0; i < ${#options[@]}; i++)); do
+                case ${options[i]} in
+                '') ;;
+                -S | --skiphooks | -A | --addhooks | -c | --config | -z | --compress | --cmdline | --splash) ((i++)) ;;
+                --skiphooks=* | --addhooks=* | --config=* | --compress=* | --cmdline=* | --splash=*) ;;
+                *) more=1 ;;
+                esac
+            done
             # One entry per line: a value spanning lines is not judged here.
             [[ $kernel$named$uki$dest != *[$'\t\n']* ]] || exit 1
             # builtin: the preset may define a printf function.
-            builtin printf 'kver\t%s\nimage\t%s\noutput\t%s\noutput\t%s\n' \
-                "$kernel" "$named" "$uki" "$dest"
+            builtin printf 'kver\t%s\nimage\t%s\noutput\t%s\noutput\t%s\noptions\t%s\n' \
+                "$kernel" "$named" "$uki" "$dest" "$more"
         done
     ) </dev/null 2>/dev/null
 }
@@ -69,7 +86,7 @@ gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
 }
 
 # First every preset is read: an image goes only when no preset that stays
-# names or writes it, and none is left that this script could not read.
+# names or uses it, and none is left that this script could not read.
 orphans=()
 declare -A orphan_images kept_images
 unread=
@@ -84,11 +101,16 @@ for preset in /etc/mkinitcpio.d/*.preset; do
     kernels=()
     images=()
     outputs=()
+    more=
     while IFS=$'\t' read -r kind path; do
-        if [[ $kind == kver ]]; then
-            kernels+=("$path")
+        if [[ $kind == options ]]; then
+            more+=$path
         elif [[ $path != /* ]]; then
-            continue
+            [[ $kind == kver ]] && kernels+=("$path")
+        elif [[ $kind == kver ]]; then
+            # A kernel named by path is a file it reads, kept like those it writes.
+            kernels+=("$path")
+            outputs+=("$(resolved "$path")")
         elif [[ $kind == image ]]; then
             images+=("$(resolved "$path")")
         else
@@ -99,7 +121,9 @@ for preset in /etc/mkinitcpio.d/*.preset; do
         orphans+=("$preset")
         orphan_images[$preset]=$(builtin printf '%s\n' "${images[@]}")
     else
-        # The paths it names and, through a link, the files it writes.
+        # Options naming files of its own: which ones is not judged here.
+        [[ -z $more ]] || unread=1
+        # The paths it names and, through a link, the files it uses.
         for image in "${images[@]}" "${outputs[@]}"; do
             kept_images[$image]=1
             kept_images[$(realpath -m -- "$image")]=1
