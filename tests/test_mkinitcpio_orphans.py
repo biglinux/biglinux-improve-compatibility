@@ -234,6 +234,35 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             if other.is_symlink() or other.name == "hard":
                 other.unlink()
 
+    def test_file_in_kept_directory_stays(self):
+        kernel = self.kernel("linux-big72")
+        boot = self.root / "boot"
+        written = boot / "payload/old.img"
+        orphan = self.root / "etc/mkinitcpio.d/gone.preset"
+        written.parent.mkdir()
+        (self.root / "view").symlink_to("boot/payload")
+        # mkinitcpio includes a directory with all it holds.
+        for directory, stays in (
+            (boot / "payload", True),
+            (f"{self.root}/elsewhere/payload/", True),
+            (boot, True),
+            (self.root / "view", True),
+            (self.root / "elsewhere/payload", True),
+            (boot / "payloads", False),
+        ):
+            kept = self.preset("linux-big72", kernel)
+            with kept.open("a") as text:
+                text.write(f'default_options="--include {directory}"\n')
+            written.write_text("file")
+            orphan.write_text(
+                "PRESETS=('default')\n"
+                f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+                f'default_image="{written}"\n'
+            )
+            self.run_cleanup()
+            self.assertFalse(orphan.exists(), directory)
+            self.assertEqual(written.exists(), stays, directory)
+
     def test_kernel_link_to_unmounted_disk_stays(self):
         self.kernel("linux-big72")
         (self.root / "boot/vmlinuz-custom").symlink_to("../efi/vmlinuz-custom")

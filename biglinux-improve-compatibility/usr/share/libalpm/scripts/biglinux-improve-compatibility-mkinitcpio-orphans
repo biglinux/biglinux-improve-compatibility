@@ -90,8 +90,9 @@ gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
 }
 
 # First every preset is read. An image goes only when no preset was left that
-# this script could not read, and none that stays names a file by its name or
-# reaches that very file, by any path (a link, a bind mount).
+# this script could not read, and none that stays names it or a directory above
+# it (mkinitcpio includes a directory whole), by its name or by any path that
+# reaches it (a link, a bind mount).
 orphans=()
 declare -A orphan_images kept_names kept_files
 unread=
@@ -130,7 +131,9 @@ for preset in /etc/mkinitcpio.d/*.preset; do
         IFS=',:=' read -ra fields <<<"$word"
         for field in "$word" "${fields[@]}"; do
             [[ $field == */?* ]] || continue
-            kept_names[${field##*/}]=1
+            base=${field%/}
+            base=${base##*/}
+            [[ -n $base ]] && kept_names[$base]=1
             used+=("/$field" "/${field#-[[:alpha:]]}" "/${field#*/}")
         done
     done
@@ -146,9 +149,23 @@ fi
 for preset in "${orphans[@]}"; do
     while IFS= read -r image; do
         [[ $image == "$boot"/* && ${image#"$boot"/} =~ ^[A-Za-z0-9._/+-]+$ && -f $image ]] || continue
-        [[ -z $unread && ! -v kept_names[${image##*/}] ]] || continue
-        file=$(stat -L -c '%d:%i' -- "$image") || continue
-        [[ ! -v kept_files[$file] ]] || continue
+        [[ -z $unread ]] || continue
+        paths=("$image")
+        IFS=/ read -ra parts <<<"$image"
+        while [[ ${paths[-1]} == /?* ]]; do
+            parent=${paths[-1]%/*}
+            paths+=("${parent:-/}")
+        done
+        kept=
+        for part in "${parts[@]}"; do
+            [[ -n $part && -v kept_names[$part] ]] && kept=1
+        done
+        mapfile -t files < <(stat -L -c '%d:%i' -- "${paths[@]}" 2>/dev/null)
+        ((${#files[@]} == ${#paths[@]})) || continue
+        for file in "${files[@]}"; do
+            [[ -v kept_files[$file] ]] && kept=1
+        done
+        [[ -z $kept ]] || continue
         if rm -f -- "$image"; then
             echo "Removed $image"
         fi
