@@ -97,6 +97,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'ALL_kver="{gone} #2"\n', False),
             (f'ALL_kver="{gone}"\nexport ALL_kver="{kept}"\n', False),
             (f"PRESETS=('rescue2')\nALL_kver=\"{gone}\"\nrescue2_kver=\"{kept}\"\n", False),
+            # Options may name another kernel; the template's skipped hooks do not.
+            (f'ALL_kver="{gone}"\ndefault_options=("-k" "{kept}")\n', False),
+            (f'ALL_kver="{gone}"\ndefault_options="--kernel={kept}"\n', False),
+            (f'ALL_kver="{gone}"\ndefault_options="-S autodetect"\n', True),
         ):
             preset = self.root / "etc/mkinitcpio.d/gone.preset"
             preset.write_text("PRESETS=('default')\n" + text)
@@ -177,6 +181,8 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'default_cmdline="{written}"', True),
             (f"default_splash=('{written}')", True),
             (f'default_options="-g{str(written)[1:]}"', True),
+            (f'default_options="--include {written}:/etc/copied"', True),
+            (f'default_options="-I /etc/a,{written}:/etc/b:644"', True),
             # A reader the preset stops or misleads: nothing is judged.
             (f'default_uki="{written}"\nbuiltin() {{ :; }}', True),
             (f'default_uki="{written}"\nreadonly words', True),

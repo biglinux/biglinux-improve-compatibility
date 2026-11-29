@@ -28,11 +28,23 @@ read_preset() { # read_preset FILE: "kver", "image" and "word" lines, KIND<TAB>v
         # shellcheck source=/dev/null
         . "$1" >/dev/null || builtin exit 1
         names=(ALL_kver ALL_kerneldest ALL_config ALL_cmdline ALL_splash ALL_microcode)
+        IFS=' '
         for p in "${PRESETS[@]}"; do
             kver=${p}_kver
             image=${p}_image
             kernel=${!kver:-$ALL_kver}
             named=${!image}
+            # Options beyond the skipped hooks a template writes may name another
+            # kernel (-k): the one it builds for is then not known.
+            builtin declare -n given=${p}_options || builtin exit 1
+            builtin read -ra options <<<"${given[*]}" || builtin exit 1
+            for ((i = 0; i < ${#options[@]}; i++)); do
+                case ${options[i]} in
+                -S | --skiphooks) ((i++)) ;;
+                --skiphooks=*) ;;
+                *) kernel= ;;
+                esac
+            done
             # One entry per line: a value spanning lines is not judged here.
             [[ $kernel$named != *[$'\t\n']* ]] || builtin exit 1
             builtin printf 'kver\t%s\nimage\t%s\n' "$kernel" "$named" || builtin exit 1
@@ -40,7 +52,6 @@ read_preset() { # read_preset FILE: "kver", "image" and "word" lines, KIND<TAB>v
         done
         # Every value mkinitcpio reads, whole and split on blanks as it splits
         # options: whatever file the preset uses is named among them.
-        IFS=' '
         for name in "${names[@]}"; do
             builtin declare -n value=$name || builtin exit 1
             for text in "${value[@]}"; do
@@ -112,11 +123,16 @@ for preset in /etc/mkinitcpio.d/*.preset; do
         orphan_images[$preset]=$(builtin printf '%s\n' "${images[@]}")
         continue
     fi
-    # The path in a word: the word itself, after "=" (--uki=PATH) or from its
-    # first "/" (-gPATH), each from /, where hooks run.
+    # The paths in a word: whole, or a field between "=", "," and ":" (--uki=PATH,
+    # --include SRC:DEST,...), each also without an option letter (-gPATH) and
+    # from its first "/", all from /, where hooks run.
     for word in "${words[@]}"; do
-        kept_names[${word##*/}]=1
-        used+=("/$word" "/${word#*=}" "/${word#*/}")
+        IFS=',:=' read -ra fields <<<"$word"
+        for field in "$word" "${fields[@]}"; do
+            [[ $field == */?* ]] || continue
+            kept_names[${field##*/}]=1
+            used+=("/$field" "/${field#-[[:alpha:]]}" "/${field#*/}")
+        done
     done
 done
 
