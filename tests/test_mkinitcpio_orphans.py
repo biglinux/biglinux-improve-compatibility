@@ -151,6 +151,29 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.link_boot()
         self.test_orphan_goes_next_to_a_kernel_that_stays()
 
+    def test_file_a_kept_preset_writes_stays(self):
+        kernel = self.kernel("linux-big72")
+        written = self.root / "boot/written"
+        orphan = self.root / "etc/mkinitcpio.d/gone.preset"
+        for setting in (
+            "default_uki",
+            "default_efi_image",
+            "ALL_kerneldest",
+            "default_kerneldest",
+        ):
+            kept = self.preset("linux-big72", kernel)
+            with kept.open("a") as text:
+                text.write(f'{setting}="{written}"\n')
+            written.write_text("file")
+            orphan.write_text(
+                "PRESETS=('default')\n"
+                f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+                f'default_image="{written}"\n'
+            )
+            self.run_cleanup()
+            self.assertFalse(orphan.exists(), setting)
+            self.assertTrue(written.exists(), setting)
+
     def test_image_another_preset_names_stays(self):
         kept = self.preset("linux-big72", self.kernel("linux-big72"))
         shared = self.root / "boot/initramfs-linux-big72.img"
@@ -186,7 +209,7 @@ class MkinitcpioOrphanTests(unittest.TestCase):
     def test_images_stay_beside_a_preset_not_read(self):
         self.kernel("linux-big72")
         computed = self.root / "etc/mkinitcpio.d/computed.preset"
-        computed.write_text(f'PRESETS=(\'default\')\ndefault_image="${{dir}}/x.img"\n')
+        computed.write_text('PRESETS=(\'default\')\ndefault_image="${dir}/x.img"\n')
         orphan = self.preset("linux-big", self.root / "boot/vmlinuz-linux-big")
         image = self.root / "boot/initramfs-linux-big.img"
         self.run_cleanup()

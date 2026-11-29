@@ -18,7 +18,7 @@ for file in /usr/lib/modules/*/pkgbase /usr/lib/modules/*/kernelbase; do
 done
 boot=$(realpath -m -- /boot/)
 
-read_preset() { # read_preset FILE: "kver<TAB>path" and "image<TAB>path" per preset
+read_preset() { # read_preset FILE: "kver", "image" and "output" lines, KIND<TAB>path
     # Sourced, as mkinitcpio reads it; a preset's own kernel comes before ALL_kver.
     (
         # shellcheck source=/dev/null
@@ -28,10 +28,18 @@ read_preset() { # read_preset FILE: "kver<TAB>path" and "image<TAB>path" per pre
             image=${p}_image
             kernel=${!kver:-$ALL_kver}
             named=${!image}
+            # The other files it writes: a UKI (*_efi_image when *_uki is unset,
+            # as mkinitcpio reads it) and a kernel copy.
+            uki=${p}_uki
+            [[ -v $uki ]] || uki=${p}_efi_image
+            dest=${p}_kerneldest
+            uki=${!uki}
+            dest=${!dest:-$ALL_kerneldest}
             # One entry per line: a value spanning lines is not judged here.
-            [[ $kernel$named != *[$'\t\n']* ]] || exit 1
+            [[ $kernel$named$uki$dest != *[$'\t\n']* ]] || exit 1
             # builtin: the preset may define a printf function.
-            builtin printf 'kver\t%s\nimage\t%s\n' "$kernel" "$named"
+            builtin printf 'kver\t%s\nimage\t%s\noutput\t%s\noutput\t%s\n' \
+                "$kernel" "$named" "$uki" "$dest"
         done
     ) </dev/null 2>/dev/null
 }
@@ -61,7 +69,7 @@ gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
 }
 
 # First every preset is read: an image goes only when no preset that stays
-# names it, and none is left that this script could not read.
+# names or writes it, and none is left that this script could not read.
 orphans=()
 declare -A orphan_images kept_images
 unread=
@@ -75,19 +83,24 @@ for preset in /etc/mkinitcpio.d/*.preset; do
     fi
     kernels=()
     images=()
+    outputs=()
     while IFS=$'\t' read -r kind path; do
         if [[ $kind == kver ]]; then
             kernels+=("$path")
-        elif [[ $path == /* ]]; then
+        elif [[ $path != /* ]]; then
+            continue
+        elif [[ $kind == image ]]; then
             images+=("$(resolved "$path")")
+        else
+            outputs+=("$(resolved "$path")")
         fi
     done <<<"$entries"
     if [[ ! -v installed[$name] ]] && gone "${kernels[@]}"; then
         orphans+=("$preset")
         orphan_images[$preset]=$(builtin printf '%s\n' "${images[@]}")
     else
-        # The path it names and, through a link, the file it writes.
-        for image in "${images[@]}"; do
+        # The paths it names and, through a link, the files it writes.
+        for image in "${images[@]}" "${outputs[@]}"; do
             kept_images[$image]=1
             kept_images[$(realpath -m -- "$image")]=1
         done
