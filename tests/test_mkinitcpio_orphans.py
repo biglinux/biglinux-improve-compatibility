@@ -138,10 +138,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.assertTrue(custom.exists())
         self.assertTrue(dotted.exists())
 
-    def link_boot(self):
+    def link_boot(self, target="efi"):
         (self.root / "boot").rmdir()
-        (self.root / "efi").mkdir()
-        (self.root / "boot").symlink_to("efi")
+        (self.root / target).mkdir()
+        (self.root / "boot").symlink_to(target)
 
     def test_kernel_copy_stays_with_boot_a_link(self):
         self.link_boot()
@@ -149,6 +149,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
 
     def test_orphan_goes_with_boot_a_link(self):
         self.link_boot()
+        self.test_orphan_goes_next_to_a_kernel_that_stays()
+
+    def test_orphan_goes_with_boot_a_spaced_link(self):
+        self.link_boot("boot partition")
         self.test_orphan_goes_next_to_a_kernel_that_stays()
 
     def test_file_a_kept_preset_writes_stays(self):
