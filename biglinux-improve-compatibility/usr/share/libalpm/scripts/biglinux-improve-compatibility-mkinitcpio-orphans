@@ -9,8 +9,8 @@
 shopt -s nullglob
 pkgbases=(/usr/lib/modules/*/pkgbase)
 
-value() { # value FILE NAME: a variable's value when it is a plain path, or nothing
-    sed -n "s/^[[:space:]]*$2=[\"']\{0,1\}\([A-Za-z0-9._\/+-]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\1/p" "$1" | tail -n 1
+value() { # value FILE NAME: the last assignment's value when it is a plain path
+    sed -n "/^[[:space:]]*$2=/h; \${x; s/^[[:space:]]*$2=[\"']\{0,1\}\([A-Za-z0-9._\/+-]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\1/p}" "$1"
 }
 
 for preset in /etc/mkinitcpio.d/*.preset; do
@@ -19,6 +19,13 @@ for preset in /etc/mkinitcpio.d/*.preset; do
     kver=$(value "$preset" ALL_kver)
     # A version string, a value that is not a plain path or an image that exists.
     [[ $kver == /* && ! -e $kver ]] || continue
+    # A preset's own kernel (default_kver, ...) comes first in mkinitcpio: one
+    # that exists, or is not a plain path, keeps the preset.
+    mapfile -t own_kvers < <(sed -n 's/^[[:space:]]*\([a-z]*_kver\)=.*/\1/p' "$preset" | sort -u)
+    for variable in "${own_kvers[@]}"; do
+        own=$(value "$preset" "$variable")
+        [[ -n $own && ! -e $own ]] || continue 2
+    done
     kernels=("${kver%/*}"/vmlinuz*)
     ((${#kernels[@]})) || continue
     if ((${#pkgbases[@]})) && grep -qxF -- "$name" "${pkgbases[@]}"; then

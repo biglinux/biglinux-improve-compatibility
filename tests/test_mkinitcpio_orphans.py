@@ -79,6 +79,13 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'#ALL_kver="{gone}"\n', False),
             (f'ALL_kver="{gone};"\n', False),
             (f'ALL_kver="{gone}-`uname -r`"\n', False),
+            # mkinitcpio sources the preset: the last assignment counts.
+            (f'ALL_kver="{gone}"\nALL_kver="${{KERNEL_IMAGE}}"\n', False),
+            (f'ALL_kver="/x"\nALL_kver="{gone}"\n', True),
+            # A preset's own kernel comes before ALL_kver.
+            (f'ALL_kver="{gone}"\ndefault_kver="{self.root}/boot/vmlinuz-linux-big72"\n', False),
+            (f'ALL_kver="{gone}"\ndefault_kver="${{K}}"\n', False),
+            (f'ALL_kver="{gone}"\ndefault_kver="{gone}-2"\n', True),
         ):
             preset = self.root / "etc/mkinitcpio.d/gone.preset"
             preset.write_text(text)
