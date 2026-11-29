@@ -106,6 +106,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         preset = self.preset("linux-big", self.root / "boot/vmlinuz-linux-big", ())
         self.run_cleanup()
         self.assertTrue(preset.exists())
+        # A link into an unmounted /efi is no kernel either.
+        (self.root / "boot/vmlinuz-efi").symlink_to("../efi/vmlinuz-efi")
+        self.run_cleanup()
+        self.assertTrue(preset.exists())
 
     def test_presets_of_present_kernels_stay(self):
         vmlinuz = self.kernel("linux-big72")
@@ -129,8 +133,16 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         (modules / "pkgbase").write_text("linux612\n")
         (modules / "kernelbase").write_text("6.12-x86_64\n")
         custom = self.preset("custom", self.root / "boot/vmlinuz-6.12-x86_64")
+        dotted = self.preset("dotted", f"{self.root}/boot/./vmlinuz-6.12-x86_64")
         self.run_cleanup()
         self.assertTrue(custom.exists())
+        self.assertTrue(dotted.exists())
+
+    def test_kernel_copy_stays_with_boot_a_link(self):
+        (self.root / "boot").rmdir()
+        (self.root / "efi").mkdir()
+        (self.root / "boot").symlink_to("efi")
+        self.test_kernel_copy_between_upgrade_hooks_stays()
 
     def test_image_another_preset_names_stays(self):
         kept = self.preset("linux-big72", self.kernel("linux-big72"))
@@ -139,12 +151,41 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         orphan.write_text(
             "PRESETS=('default')\n"
             f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
-            f'default_image="{shared}"\n'
+            f'default_image="{self.root}/boot/./{shared.name}"\n'
         )
         self.run_cleanup()
         self.assertFalse(orphan.exists())
         self.assertTrue(kept.exists())
         self.assertTrue(shared.exists())
+
+    def test_image_a_kept_link_points_to_stays(self):
+        kept = self.preset("linux-big72", self.kernel("linux-big72"))
+        link = self.root / "boot/initramfs-linux-big72.img"
+        link.unlink()
+        real = self.root / "boot/real.img"
+        real.write_text("image")
+        link.symlink_to("real.img")
+        orphan = self.root / "etc/mkinitcpio.d/gone.preset"
+        orphan.write_text(
+            "PRESETS=('default')\n"
+            f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+            f'default_image="{real}"\n'
+        )
+        self.run_cleanup()
+        self.assertFalse(orphan.exists())
+        self.assertTrue(kept.exists())
+        self.assertTrue(real.exists())
+
+    def test_images_stay_beside_a_preset_not_read(self):
+        self.kernel("linux-big72")
+        computed = self.root / "etc/mkinitcpio.d/computed.preset"
+        computed.write_text(f'PRESETS=(\'default\')\ndefault_image="${{dir}}/x.img"\n')
+        orphan = self.preset("linux-big", self.root / "boot/vmlinuz-linux-big")
+        image = self.root / "boot/initramfs-linux-big.img"
+        self.run_cleanup()
+        self.assertFalse(orphan.exists())
+        self.assertTrue(computed.exists())
+        self.assertTrue(image.exists())
 
     def test_links_never_lead_out_of_boot(self):
         self.kernel("linux-big72")

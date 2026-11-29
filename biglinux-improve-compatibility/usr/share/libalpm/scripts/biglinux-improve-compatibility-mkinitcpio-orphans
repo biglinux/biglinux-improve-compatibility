@@ -16,6 +16,7 @@ for file in /usr/lib/modules/*/pkgbase /usr/lib/modules/*/kernelbase; do
     IFS= read -r base <"$file"
     [[ -n $base ]] && installed[$base]=1
 done
+boot=$(realpath -m -- /boot/)
 
 read_preset() { # read_preset FILE: "kver<TAB>path" and "image<TAB>path" per preset
     # Sourced, as mkinitcpio reads it; a preset's own kernel comes before ALL_kver.
@@ -35,50 +36,72 @@ read_preset() { # read_preset FILE: "kver<TAB>path" and "image<TAB>path" per pre
     ) </dev/null 2>/dev/null
 }
 
+resolved() { # resolved PATH: its directory resolved, its name kept
+    # ".." or a linked directory then cannot leave /boot, and a link in /boot
+    # stays a link rather than what it points to.
+    builtin printf '%s\n' "$(realpath -m -- "${1%/*}/")/${1##*/}"
+}
+
 gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
     (($#)) || return 1
-    local kernel kernels
+    local kernel file held
     for kernel; do
         [[ $kernel =~ ^/[A-Za-z0-9._/+-]+$ && ! -e $kernel ]] || return 1
-        if [[ $kernel == /boot/vmlinuz-* && -v installed[${kernel#/boot/vmlinuz-}] ]]; then
+        kernel=$(resolved "$kernel")
+        if [[ ${kernel%/*} == "$boot" && ${kernel##*/} == vmlinuz-* && -v installed[${kernel##*/vmlinuz-}] ]]; then
             return 1
         fi
-        # A directory holding no kernel at all: /boot not mounted.
-        kernels=("${kernel%/*}"/vmlinuz*)
-        ((${#kernels[@]})) || return 1
+        # A directory holding no kernel file at all: /boot not mounted.
+        held=
+        for file in "${kernel%/*}"/vmlinuz*; do
+            [[ -f $file ]] && held=1 && break
+        done
+        [[ -n $held ]] || return 1
     done
 }
 
+# First every preset is read: an image goes only when no preset that stays
+# names it, and none is left that this script could not read.
+orphans=()
+declare -A orphan_images kept_images
+unread=
 for preset in /etc/mkinitcpio.d/*.preset; do
     name=${preset##*/}
     name=${name%.preset}
-    [[ -v installed[$name] ]] && continue
     # A value computed while sourcing (a variable, a command) is not judged here.
-    grep -v '^[[:space:]]*#' -- "$preset" | grep -q '[$`]' && continue
-    entries=$(read_preset "$preset") || continue
+    if grep -v '^[[:space:]]*#' -- "$preset" | grep -q '[$`]' || ! entries=$(read_preset "$preset"); then
+        unread=1
+        continue
+    fi
     kernels=()
     images=()
     while IFS=$'\t' read -r kind path; do
         if [[ $kind == kver ]]; then
             kernels+=("$path")
-        elif [[ -n $path ]]; then
-            images+=("$path")
+        elif [[ $path == /* ]]; then
+            images+=("$(resolved "$path")")
         fi
     done <<<"$entries"
-    gone "${kernels[@]}" || continue
-    for named in "${images[@]}"; do
-        [[ $named == /* ]] || continue
-        # The directory resolved, so ".." or a linked directory cannot leave /boot;
-        # the name is kept, so a link in /boot goes and not what it points to.
-        image=$(realpath -m -- "${named%/*}/")/${named##*/}
-        [[ $image == /boot/* && -f $image ]] || continue
-        for other in /etc/mkinitcpio.d/*.preset; do
-            [[ $other != "$preset" ]] && grep -qF -- "$named" "$other" && continue 2
+    if [[ ! -v installed[$name] ]] && gone "${kernels[@]}"; then
+        orphans+=("$preset")
+        orphan_images[$preset]=$(builtin printf '%s\n' "${images[@]}")
+    else
+        # The path it names and, through a link, the file it writes.
+        for image in "${images[@]}"; do
+            kept_images[$image]=1
+            kept_images[$(realpath -m -- "$image")]=1
         done
+    fi
+done
+
+for preset in "${orphans[@]}"; do
+    while IFS= read -r image; do
+        [[ $image =~ ^/boot/[A-Za-z0-9._/+-]+$ && -f $image ]] || continue
+        [[ -z $unread && ! -v kept_images[$image] ]] || continue
         if rm -f -- "$image"; then
             echo "Removed $image"
         fi
-    done
+    done <<<"${orphan_images[$preset]}"
     if rm -f -- "$preset"; then
         echo "Removed $preset: the kernel it builds for is gone"
     fi
