@@ -21,7 +21,7 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         (self.root / "etc/mkinitcpio.d").mkdir(parents=True)
         (self.root / "boot").mkdir()
         source = SOURCE.read_text()
-        # Redirect the paths it reads and removes; production code remains unchanged.
+        # The paths the script reads and removes, rewritten into the scratch root.
         for path in ("/etc/mkinitcpio.d", "/usr/lib/modules", "/boot/"):
             source = source.replace(path, str(self.root) + path)
         self.script = self.root / "cleanup"
@@ -53,14 +53,42 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def test_orphan_preset_and_its_images_are_removed(self):
+    def test_orphan_goes_next_to_a_kernel_that_stays(self):
+        # linux-big turned meta package: its preset stays behind next to
+        # linux-big72, whose name it is a prefix of.
+        kept = self.preset("linux-big72", self.kernel("linux-big72"))
         orphan = self.preset(
             "linux-big", self.root / "boot/vmlinuz-linux-big", ("default", "fallback")
         )
         output = self.run_cleanup()
         self.assertFalse(orphan.exists())
-        self.assertEqual(sorted(p.name for p in (self.root / "boot").iterdir()), [])
+        self.assertTrue(kept.exists())
+        self.assertEqual(
+            sorted(p.name for p in (self.root / "boot").glob("initramfs-*")),
+            ["initramfs-linux-big72.img"],
+        )
         self.assertIn("linux-big.preset", output)
+
+    def test_value_forms(self):
+        self.kernel("linux-big72")
+        gone = f"{self.root}/boot/vmlinuz-gone"
+        for text, removed in (
+            (f"ALL_kver={gone}\n", True),
+            (f"ALL_kver='{gone}'\n", True),
+            (f'  ALL_kver="{gone}"  # left over\n', True),
+            (f'#ALL_kver="{gone}"\n', False),
+            (f'ALL_kver="{gone};"\n', False),
+            (f'ALL_kver="{gone}-`uname -r`"\n', False),
+        ):
+            preset = self.root / "etc/mkinitcpio.d/gone.preset"
+            preset.write_text(text)
+            self.run_cleanup()
+            self.assertEqual(not preset.exists(), removed, text)
+
+    def test_boot_not_mounted_removes_nothing(self):
+        preset = self.preset("linux-big", self.root / "boot/vmlinuz-linux-big", ())
+        self.run_cleanup()
+        self.assertTrue(preset.exists())
 
     def test_presets_of_present_kernels_stay(self):
         vmlinuz = self.kernel("linux-big72")
@@ -76,6 +104,7 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             self.assertTrue(preset.exists(), preset.name)
 
     def test_only_images_under_boot_are_removed(self):
+        self.kernel("linux-big72")
         outside = self.root / "outside.img"
         outside.write_text("keep")
         preset = self.root / "etc/mkinitcpio.d/gone.preset"
@@ -87,8 +116,25 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         self.assertFalse(preset.exists())
         self.assertTrue(outside.exists())
 
-    def test_no_presets_and_no_kernels(self):
+    def test_empty_globs_run_cleanly(self):
         self.assertEqual(self.run_cleanup(), "")
+
+
+class TriggerTests(unittest.TestCase):
+    def test_runs_whenever_mkinitcpio_builds_images(self):
+        installed = Path("/usr/share/libalpm/hooks/90-mkinitcpio-install.hook")
+        if not installed.exists():
+            self.skipTest("mkinitcpio is not installed here")
+        ours = SOURCE.parents[1] / "hooks/80-biglinux-improve-compatibility-mkinitcpio-orphans.hook"
+
+        def targets(path):
+            return {
+                line.split("=", 1)[1].strip()
+                for line in path.read_text().splitlines()
+                if line.startswith("Target") and "/" in line
+            }
+
+        self.assertLessEqual(targets(installed), targets(ours))
 
 
 if __name__ == "__main__":

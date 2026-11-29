@@ -1,22 +1,26 @@
 #!/bin/bash
-# Removes mkinitcpio presets a kernel left behind, with the images they name.
-# mkinitcpio writes and removes presets itself as kernels come and go; one left
-# over (a kernel package turned into a meta package, as linux-big did) names a
-# kernel image that no longer exists, and `mkinitcpio -P` then fails for every
-# kernel. A preset stays while its image exists or a kernel carries its name.
+# Removes mkinitcpio presets a kernel left behind, with their default and
+# fallback initramfs images. mkinitcpio writes and removes presets itself as
+# kernels come and go; one left over (a kernel package turned into a meta
+# package, as linux-big did) names a kernel image that no longer exists, and
+# every `mkinitcpio -P` then ends in an error. A preset stays while its image
+# exists, a kernel carries its name, or its directory holds no kernel at all
+# (/boot not mounted).
 shopt -s nullglob
 pkgbases=(/usr/lib/modules/*/pkgbase)
 
-value() { # value FILE NAME: a variable's literal value in a preset, or nothing
-    sed -n "s/^$2=[\"']\{0,1\}\([^\"'\$]*\)[\"']\{0,1\}\$/\1/p" "$1" | tail -n 1
+value() { # value FILE NAME: a variable's value when it is a plain path, or nothing
+    sed -n "s/^[[:space:]]*$2=[\"']\{0,1\}\([A-Za-z0-9._\/+-]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\1/p" "$1" | tail -n 1
 }
 
 for preset in /etc/mkinitcpio.d/*.preset; do
     name=${preset##*/}
     name=${name%.preset}
     kver=$(value "$preset" ALL_kver)
-    # A version string, a variable or an image that exists is not orphaned.
+    # A version string, a value that is not a plain path or an image that exists.
     [[ $kver == /* && ! -e $kver ]] || continue
+    kernels=("${kver%/*}"/vmlinuz*)
+    ((${#kernels[@]})) || continue
     if ((${#pkgbases[@]})) && grep -qxF -- "$name" "${pkgbases[@]}"; then
         continue
     fi

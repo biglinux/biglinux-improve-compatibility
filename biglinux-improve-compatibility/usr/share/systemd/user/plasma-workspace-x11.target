@@ -1,6 +1,8 @@
 # The X11 session target, as plasma-workspace 6.7 shipped it. Plasma 6.8 removed it,
 # and a user manager reload during that upgrade then stopped every running X11 session
 # (plasma-workspace.target stops when unneeded), together with a pacman run inside it.
+# /usr/share/systemd/user is read before /usr/lib/systemd/user, so this copy wins
+# while 6.7 is installed; it can go once no supported system upgrades from 6.7.
 [Unit]
 Wants=plasma-kwin_x11.service
 Requires=plasma-workspace.target

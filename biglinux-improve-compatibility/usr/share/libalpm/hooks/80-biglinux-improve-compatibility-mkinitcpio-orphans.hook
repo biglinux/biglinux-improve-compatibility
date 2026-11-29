@@ -1,5 +1,5 @@
 # Runs before mkinitcpio's 90-mkinitcpio-install.hook, on the paths that make it
-# build images: a preset whose kernel is gone makes every one of those builds fail.
+# build images: a preset whose kernel is gone makes each of those builds end in an error.
 [Trigger]
 Type = Path
 Operation = Install
