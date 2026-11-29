@@ -1,6 +1,7 @@
 """Exercise the orphaned mkinitcpio preset cleanup in a scratch root."""
 
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
@@ -47,9 +48,9 @@ class MkinitcpioOrphanTests(unittest.TestCase):
         (modules / "pkgbase").write_text(name + "\n")
         return vmlinuz
 
-    def run_cleanup(self):
+    def run_cleanup(self, env=None):
         result = subprocess.run(
-            ["bash", str(self.script)], capture_output=True, text=True, timeout=10,
+            ["bash", str(self.script)], capture_output=True, text=True, timeout=10, env=env,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
@@ -168,7 +169,19 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'default_options="-U {written}"', True),
             (f'default_options="--uki={written}"', True),
             (f"default_options=('-S' 'autodetect' '-g' '{written}')", True),
-            # Options naming no file it writes.
+            (f'default_options="-g{written}"', True),
+            (f'default_options="-g {str(written)[1:]}"', True),
+            (f'default_options="--cmdline {written}"', True),
+            (f'default_options="--config={written}"', True),
+            (f'ALL_config="{written}"', True),
+            (f'default_cmdline="{written}"', True),
+            (f"default_splash=('{written}')", True),
+            (f'default_options="-g{str(written)[1:]}"', True),
+            # A reader the preset stops or misleads: nothing is judged.
+            (f'default_uki="{written}"\nbuiltin() {{ :; }}', True),
+            (f'default_uki="{written}"\nreadonly words', True),
+            (f'default_uki="{written}"\nexit 0', True),
+            # Words naming another file.
             ('default_options="-S autodetect"', False),
             ("default_options=('--splash' '/usr/share/splash.bmp')", False),
         ):
@@ -184,6 +197,56 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             self.run_cleanup()
             self.assertFalse(orphan.exists(), line)
             self.assertEqual(written.exists(), stays, line)
+
+    def test_file_a_kept_preset_reaches_stays(self):
+        kernel = self.kernel("linux-big72")
+        boot = self.root / "boot"
+        written = boot / "written"
+        orphan = self.root / "etc/mkinitcpio.d/gone.preset"
+        (self.root / "out").mkdir()
+        (boot / "sub").symlink_to("../out")
+        for other, make in (
+            (boot / "my link", lambda other: other.symlink_to("written")),
+            # The same file by another path, as through a bind mount.
+            (boot / "hard", lambda other: os.link(written, other)),
+            # mkinitcpio reads ".." by spelling: this is /boot/written.
+            (boot / "sub/../written", lambda other: None),
+        ):
+            written.write_text("file")
+            make(other)
+            kept = self.preset("linux-big72", kernel)
+            with kept.open("a") as text:
+                text.write(f'default_uki="{other}"\n')
+            orphan.write_text(
+                "PRESETS=('default')\n"
+                f'ALL_kver="{self.root}/boot/vmlinuz-gone"\n'
+                f'default_image="{written}"\n'
+            )
+            self.run_cleanup()
+            self.assertFalse(orphan.exists(), other)
+            self.assertTrue(written.exists(), other)
+            if other.is_symlink() or other.name == "hard":
+                other.unlink()
+
+    def test_kernel_link_to_unmounted_disk_stays(self):
+        self.kernel("linux-big72")
+        (self.root / "boot/vmlinuz-custom").symlink_to("../efi/vmlinuz-custom")
+        custom = self.preset("custom", self.root / "boot/vmlinuz-custom")
+        self.run_cleanup()
+        self.assertTrue(custom.exists())
+        self.assertTrue((self.root / "boot/initramfs-custom.img").exists())
+
+    def test_binary_bytes_keep_a_preset_unread(self):
+        self.kernel("linux-big72")
+        for text in (
+            b'ALL_kver="/boot/vmlinuz-${KVER}" # vers\xe3o\n',
+            b'ALL_kver="/boot/vmlinuz-${KVER}"\n# \x00\n',
+        ):
+            custom = self.preset("custom", self.root / "boot/vmlinuz-custom")
+            custom.write_bytes(custom.read_bytes() + text)
+            self.run_cleanup(env={**os.environ, "LC_ALL": "C.UTF-8"})
+            self.assertTrue(custom.exists(), text)
+            self.assertTrue((self.root / "boot/initramfs-custom.img").exists(), text)
 
     def test_image_another_preset_names_stays(self):
         kept = self.preset("linux-big72", self.kernel("linux-big72"))
