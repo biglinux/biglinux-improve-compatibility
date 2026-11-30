@@ -1,0 +1,176 @@
+#!/bin/bash
+# Removes mkinitcpio presets a kernel left behind, with their initramfs images.
+# mkinitcpio writes and removes presets itself as kernels come and go; one left
+# over (a kernel package turned into a meta package, as linux-big did) names a
+# kernel image that no longer exists, and every `mkinitcpio -P` then ends in an
+# error. A preset goes only when each kernel it builds for is a plain path that
+# is gone, from a directory that still holds a kernel (/boot mounted), and no
+# installed kernel carries its name or that path.
+shopt -s nullglob
+
+# Installed kernels by package and by kernel name. mkinitcpio copies each one to
+# /boot/vmlinuz-<name>, which a kernel upgrade removes until mkinitcpio's
+# install hook, after this one, copies it back.
+declare -A installed
+for file in /usr/lib/modules/*/pkgbase /usr/lib/modules/*/kernelbase; do
+    IFS= read -r base <"$file"
+    [[ -n $base ]] && installed[$base]=1
+done
+boot=$(realpath -m -- /boot/)
+
+read_preset() { # read_preset FILE: "kver", "image" and "word" lines, KIND<TAB>value, then "end"
+    # Sourced, as mkinitcpio reads it; a preset's own kernel comes before ALL_kver.
+    # builtin: the preset may define functions by these names. Only a reader that
+    # ran to its end prints "end".
+    (
+        shopt -u nullglob
+        shopt -s extglob
+        # shellcheck source=/dev/null
+        . "$1" >/dev/null || builtin exit 1
+        names=(ALL_kver ALL_kerneldest ALL_config ALL_cmdline ALL_splash ALL_microcode)
+        IFS=' '
+        for p in "${PRESETS[@]}"; do
+            kver=${p}_kver
+            image=${p}_image
+            kernel=${!kver:-$ALL_kver}
+            named=${!image}
+            # Options beyond the skipped hooks a template writes may name another
+            # kernel (-k): the one it builds for is then not known.
+            builtin declare -n given=${p}_options || builtin exit 1
+            builtin read -ra options <<<"${given[*]}" || builtin exit 1
+            for ((i = 0; i < ${#options[@]}; i++)); do
+                case ${options[i]} in
+                -S | --skiphooks) ((i++)) ;;
+                --skiphooks=*) ;;
+                *) kernel= ;;
+                esac
+            done
+            # One entry per line: a value spanning lines is not judged here.
+            [[ $kernel$named != *[$'\t\n']* ]] || builtin exit 1
+            builtin printf 'kver\t%s\nimage\t%s\n' "$kernel" "$named" || builtin exit 1
+            names+=("$p"_{kver,kerneldest,config,uki,efi_image,cmdline,splash,image,options,microcode})
+        done
+        # Every value mkinitcpio reads, whole and split on blanks as it splits
+        # options: whatever file the preset uses is named among them.
+        for name in "${names[@]}"; do
+            builtin declare -n value=$name || builtin exit 1
+            for text in "${value[@]}"; do
+                [[ $text != *[$'\t\n']* ]] || builtin exit 1
+                builtin read -ra words <<<"$text" || builtin exit 1
+                builtin printf 'word\t%s\n' "$text" "${words[@]}" || builtin exit 1
+            done
+        done
+        builtin printf 'end\n'
+    ) </dev/null 2>/dev/null
+}
+
+resolved() { # resolved PATH: its directory resolved, its name kept
+    # ".." or a linked directory then cannot leave /boot, and a link in /boot
+    # stays a link rather than what it points to.
+    builtin printf '%s\n' "$(realpath -m -- "${1%/*}/")/${1##*/}"
+}
+
+gone() { # gone KERNEL...: there is one, and each is a plain path that is gone
+    (($#)) || return 1
+    local kernel file held
+    for kernel; do
+        # A link counts as there: what it leads to may be on a disk not mounted.
+        [[ $kernel =~ ^/[A-Za-z0-9._/+-]+$ && ! -e $kernel && ! -L $kernel ]] || return 1
+        kernel=$(resolved "$kernel")
+        if [[ ${kernel%/*} == "$boot" && ${kernel##*/} == vmlinuz-* && -v installed[${kernel##*/vmlinuz-}] ]]; then
+            return 1
+        fi
+        # A directory holding no kernel file at all: /boot not mounted.
+        held=
+        for file in "${kernel%/*}"/vmlinuz*; do
+            [[ -f $file ]] && held=1 && break
+        done
+        [[ -n $held ]] || return 1
+    done
+}
+
+# First every preset is read. An image goes only when no preset was left that
+# this script could not read, and none that stays names it or a directory above
+# it (mkinitcpio includes a directory whole), by its name or by any path that
+# reaches it (a link, a bind mount).
+orphans=()
+declare -A orphan_images kept_names kept_files
+unread=
+used=()
+for preset in /etc/mkinitcpio.d/*.preset; do
+    name=${preset##*/}
+    name=${name%.preset}
+    # A value computed while sourcing (a variable, a command) is not judged here.
+    # -a and C: a byte grep takes for binary would hide its line.
+    if LC_ALL=C grep -av '^[[:space:]]*#' -- "$preset" | LC_ALL=C grep -aq '[$`]' ||
+        ! entries=$(read_preset "$preset") || [[ ${entries##*$'\n'} != end ]]; then
+        unread=1
+        continue
+    fi
+    kernels=()
+    images=()
+    words=()
+    while IFS=$'\t' read -r kind value; do
+        if [[ $kind == kver ]]; then
+            kernels+=("$value")
+        elif [[ $kind == image && $value == /* ]]; then
+            images+=("$(resolved "$value")")
+        elif [[ $kind == word && $value == */?* ]]; then
+            words+=("$value")
+        fi
+    done <<<"$entries"
+    if [[ ! -v installed[$name] ]] && gone "${kernels[@]}"; then
+        orphans+=("$preset")
+        orphan_images[$preset]=$(builtin printf '%s\n' "${images[@]}")
+        continue
+    fi
+    # The paths in a word: whole, or a field between "=", "," and ":" (--uki=PATH,
+    # --include SRC:DEST,...), each also without an option letter (-gPATH) and
+    # from its first "/", all from /, where hooks run.
+    for word in "${words[@]}"; do
+        IFS=',:=' read -ra fields <<<"$word"
+        for field in "$word" "${fields[@]}"; do
+            [[ $field == */?* ]] || continue
+            base=${field%/}
+            base=${base##*/}
+            [[ -n $base ]] && kept_names[$base]=1
+            used+=("/$field" "/${field#-[[:alpha:]]}" "/${field#*/}")
+        done
+    done
+done
+
+# The files those paths reach, by device and inode.
+if ((${#used[@]})); then
+    while IFS= read -r file; do
+        kept_files[$file]=1
+    done < <(stat -L -c '%d:%i' -- "${used[@]}" 2>/dev/null)
+fi
+
+for preset in "${orphans[@]}"; do
+    while IFS= read -r image; do
+        [[ $image == "$boot"/* && ${image#"$boot"/} =~ ^[A-Za-z0-9._/+-]+$ && -f $image ]] || continue
+        [[ -z $unread ]] || continue
+        paths=("$image")
+        IFS=/ read -ra parts <<<"$image"
+        while [[ ${paths[-1]} == /?* ]]; do
+            parent=${paths[-1]%/*}
+            paths+=("${parent:-/}")
+        done
+        kept=
+        for part in "${parts[@]}"; do
+            [[ -n $part && -v kept_names[$part] ]] && kept=1
+        done
+        mapfile -t files < <(stat -L -c '%d:%i' -- "${paths[@]}" 2>/dev/null)
+        ((${#files[@]} == ${#paths[@]})) || continue
+        for file in "${files[@]}"; do
+            [[ -v kept_files[$file] ]] && kept=1
+        done
+        [[ -z $kept ]] || continue
+        if rm -f -- "$image"; then
+            echo "Removed $image"
+        fi
+    done <<<"${orphan_images[$preset]}"
+    if rm -f -- "$preset"; then
+        echo "Removed $preset: the kernel it builds for is gone"
+    fi
+done

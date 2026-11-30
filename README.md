@@ -20,12 +20,13 @@ sudo pacman -S biglinux-improve-compatibility
 | `usr/share/libalpm/scripts/` | The scripts those hooks run |
 | `usr/lib/systemd/*/*.d/`, `usr/lib/systemd/*.conf.d/` | Drop-ins that change units and settings of other packages |
 | `usr/lib/systemd/system/`, `usr/lib/systemd/user/` | Units of this package |
+| `usr/share/systemd/user/` | User units another package stopped shipping, kept so sessions running across that upgrade survive it (`plasma-workspace-x11.target`, removed by Plasma 6.8) |
 | `usr/bin/`, `usr/lib/init/`, `lib/lsb/` | Boot helpers and the Debian init-system-helpers |
 | `usr/local/bin/` | Wrappers found before `/usr/bin` in `PATH` |
 | `etc/` | Linker paths and kernel module options |
 | `locale/` | Translation catalogs (source of `usr/share/locale/`) |
 | `pkgbuild/` | Recipe and install scriptlet |
-| `tests/` | Tests of the repository migration, legacy init and JamesDSP logic |
+| `tests/` | Tests of the repository migration, legacy init, JamesDSP logic and the mkinitcpio preset cleanup |
 
 ---
 
@@ -48,6 +49,7 @@ Every script checks before it acts, so running it again changes nothing.
 |---|---|---|
 | `biglinux-improve-compatibility` | after kernels, this package, `dav1d` or `rav1e` change, and after a kernel is removed | Links `/usr/src/linux-headers-<version>` to each kernel's headers and removes the links of removed kernels; links libraries under the older sonames prebuilt programs request (`libvpx.so.8`, `libtiff.so.5` and others) |
 | `biglinux-improve-compatibility-remove` | before this package is removed | Removes the kernel header links |
+| `80-biglinux-improve-compatibility-mkinitcpio-orphans` | before mkinitcpio builds its images (the path triggers of its `90-mkinitcpio-install` hook, which a test compares), and when this package changes | Deletes a preset in `/etc/mkinitcpio.d` whose kernel image is gone and whose name no installed kernel carries, with its default and fallback images in `/boot`: left over when a kernel package turns into a meta package, it makes every `mkinitcpio -P` end in an error. Nothing is removed while the kernel's directory holds no kernel (`/boot` not mounted) |
 | `biglinux-improve-compatibility-pango`, `-pango-remove` | after `pango` or this package changes; before removal | Links `libpangox`, which Pango no longer ships, to `libpangoxft` |
 | `biglinux-old-sysvinit-autostart` | after a package installs a file in `/etc/init.d` | Starts SysV init scripts that have no systemd unit (`usr/bin/biglinux-improve-compatibility`) |
 
