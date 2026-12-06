@@ -11,8 +11,10 @@ SOURCE = (
     / "biglinux-improve-compatibility/usr/bin/biglinux-improve-compatibility"
 )
 UNIT_DIRS = (
-    "/etc/systemd/system", "/run/systemd/system",
-    "/usr/local/lib/systemd/system", "/usr/lib/systemd/system",
+    "/etc/systemd/system",
+    "/run/systemd/system",
+    "/usr/local/lib/systemd/system",
+    "/usr/lib/systemd/system",
 )
 
 
@@ -34,14 +36,17 @@ class LegacyInitTests(unittest.TestCase):
         script = self.init / name
         script.write_text(
             f'{header}\nprintf "%s\\n" "$1" > "{self.root / (name + ".called")}"\n'
-            f'exit {code}\n'
+            f"exit {code}\n"
         )
         script.chmod(0o755)
         return script
 
     def run_launcher(self):
         return subprocess.run(
-            ["bash", str(self.script)], capture_output=True, text=True, timeout=5,
+            ["bash", str(self.script)],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
 
     def assert_not_started(self, name):
@@ -72,7 +77,7 @@ class LegacyInitTests(unittest.TestCase):
         self.assertEqual(self.run_launcher().returncode, 0)
 
     def test_missing_interpreter_is_ignored(self):
-        self.add_service(header=f'#!{self.root}/missing-interpreter')
+        self.add_service(header=f"#!{self.root}/missing-interpreter")
         self.assert_not_started("legacy")
 
     def test_openrc_is_ignored_even_with_available_interpreter(self):
@@ -80,7 +85,7 @@ class LegacyInitTests(unittest.TestCase):
             with self.subTest(name=name):
                 interpreter = self.root / name
                 interpreter.symlink_to("/bin/sh")
-                self.add_service(name, f'#!{interpreter}')
+                self.add_service(name, f"#!{interpreter}")
                 self.assert_not_started(name)
 
     def test_native_unit_is_not_started_even_if_disabled(self):
