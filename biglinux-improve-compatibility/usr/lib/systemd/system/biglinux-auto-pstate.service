@@ -2,7 +2,7 @@
 Description=Configure automatic CPU pstate mode
 DefaultDependencies=no
 After=sysinit.target local-fs.target
-Before=multi-user.target graphical.target display-manager.service
+Before=multi-user.target graphical.target display-manager.service power-profiles-daemon.service
 ConditionPathExists=/sys/devices/system/cpu
 
 [Service]
