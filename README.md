@@ -98,6 +98,7 @@ Drop-ins change a unit or a setting of another package without editing its files
 ## Other parts
 
 - `biglinux-auto-pstate.service` switches Intel CPUs without HWP, and Ice Lake and Tiger Lake, to the `passive` pstate mode at boot unless the kernel command line sets one; every other Intel and every AMD CPU gets the `active` mode, also on a running system an earlier version had switched.
+- Once, `biglinux-improve-compatibility-iso-pstate-parameters` removes the `intel_pstate`, `amd_pstate` and `cpuidle.governor=teo` parameters the 2022 to 2024 ISOs wrote into the kernel command line, so the mode above applies; only lines that also carry those ISOs' other parameters are changed, and the previous `/etc/default/grub` is kept as `grub.before-pstate-cleanup`.
 - `biglinux-improve-compatibility.service` runs `usr/bin/biglinux-improve-compatibility` at boot.
 - `glibc2-41-fix.path` and `.service` mark the Warsaw banking module executable-stack again whenever it changes, since glibc 2.41 refuses to load it otherwise.
 - `suspend-bluetooth-fix.service` turns Bluetooth off around sleep on MediaTek MT7921 cards, which otherwise freeze when suspending.
