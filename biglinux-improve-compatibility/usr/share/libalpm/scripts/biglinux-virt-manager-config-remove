@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # Undoes biglinux-virt-manager-config-install before libvirt or
 # biglinux-virt-manager-config is removed (z-biglinux-virt-manager-config-remove.hook):
-# group membership, the bridging rule and libvirtd at boot. The default network
+# group membership, the bridging rule and libvirtd's start. The default network
 # goes back to the copy saved before the install script changed it; a network the
 # script never touched stays as it is.
 
@@ -23,5 +23,5 @@ if [[ -e /etc/qemu/bridge.conf ]]; then
 fi
 
 if [[ -e /usr/lib/systemd/system/libvirtd.service ]]; then
-    systemctl disable --now libvirtd.service
+    systemctl disable --now biglinux-libvirt-autostart.path libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
 fi

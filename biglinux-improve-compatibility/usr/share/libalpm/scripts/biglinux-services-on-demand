@@ -1,0 +1,27 @@
+#!/bin/bash
+# Once per machine, from this package's upgrade: services that older BigLinux
+# images and versions of this package started at boot start when they are
+# needed instead, as a new installation does. Nothing is stopped: a service in
+# use keeps running until the next boot, where it starts again if it is needed
+# then (a modem plugged in, a container or virtual machine that starts with the
+# computer).
+
+marker=/var/lib/biglinux-improve-compatibility/services-on-demand
+[[ -e $marker ]] && exit 0
+
+scripts=/usr/share/libalpm/scripts
+if systemctl is-enabled --quiet ModemManager.service; then
+    "$scripts/biglinux-modemmanager-on-demand"
+fi
+if systemctl is-enabled --quiet docker.service; then
+    systemctl disable docker.service
+    systemctl enable docker.socket biglinux-docker-containers.service
+fi
+# Disabling libvirtd.service disables its sockets too (Also=).
+if systemctl is-enabled --quiet libvirtd.service; then
+    systemctl disable libvirtd.service
+    systemctl enable libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket biglinux-libvirt-autostart.path
+fi
+
+mkdir -p "${marker%/*}"
+: >"$marker"

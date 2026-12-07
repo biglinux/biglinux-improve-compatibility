@@ -1,0 +1,6 @@
+#!/bin/bash
+# Exits 0 when a Docker container is set to start with the daemon (restart
+# policy always or unless-stopped), so biglinux-docker-containers.service starts
+# Docker at boot only for it; Docker otherwise starts when its socket is used.
+
+grep -qsE '"RestartPolicy":\{"Name":"(always|unless-stopped)"' /var/lib/docker/containers/*/hostconfig.json

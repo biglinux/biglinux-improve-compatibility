@@ -1,0 +1,9 @@
+# ModemManager starts when a device that is a modem appears, not at boot
+# (biglinux-modemmanager-on-demand): a mobile broadband card or stick, a QMI or
+# MBIM control port, or a serial port of a modem driver. cdc_acm also drives
+# boards such as Arduinos, which ModemManager probes and leaves alone.
+ACTION!="add", GOTO="biglinux_modemmanager_end"
+SUBSYSTEM=="wwan", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"
+SUBSYSTEM=="usbmisc", KERNEL=="cdc-wdm*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"
+SUBSYSTEM=="tty", ENV{ID_USB_DRIVER}=="option|qcserial|sierra|cdc_acm", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"
+LABEL="biglinux_modemmanager_end"

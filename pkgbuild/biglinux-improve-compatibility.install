@@ -22,9 +22,17 @@ ProcessSizeMax=0'  > /etc/systemd/coredump.conf.d/custom.conf
     if [[ -e /usr/share/plasma/plasmoids/org.kde.netspeedWidget/metadata.json ]]; then
         /usr/share/libalpm/scripts/biglinux-improve-compatibility-netspeed
     fi
+
+    /usr/share/libalpm/scripts/biglinux-services-on-demand
 }
 
 pre_remove() {
+    # What started Docker at boot for its containers goes with this package:
+    # start it at boot as its package does.
+    if systemctl is-enabled --quiet biglinux-docker-containers.service; then
+        systemctl enable docker.service || true
+    fi
+    systemctl disable biglinux-docker-containers.service biglinux-libvirt-autostart.path || true
     systemctl disable biglinux-auto-pstate.service || true
     systemctl disable biglinux-improve-compatibility.service || true
     systemctl disable suspend-bluetooth-fix.service || true
@@ -91,4 +99,6 @@ ProcessSizeMax=0'  > /etc/systemd/coredump.conf.d/custom.conf
     if [[ -e /usr/share/plasma/plasmoids/org.kde.netspeedWidget/metadata.json ]]; then
         /usr/share/libalpm/scripts/biglinux-improve-compatibility-netspeed
     fi
+
+    /usr/share/libalpm/scripts/biglinux-services-on-demand
 }

@@ -3,7 +3,7 @@
 # (biglinux-docker-remove.hook): stops and disables Docker while its units still
 # exist, then deletes the docker group.
 
-systemctl disable --now docker.socket docker.service
+systemctl disable --now docker.socket docker.service biglinux-docker-containers.service
 if getent group docker > /dev/null; then
     groupdel docker
 fi
