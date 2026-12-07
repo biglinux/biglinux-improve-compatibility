@@ -2,8 +2,9 @@
 # Sets up libvirt so virt-manager works for every person on the machine right after
 # it is installed (z-biglinux-virt-manager-config-install.hook): group membership,
 # a default NAT network that does not collide with the host's own, bridging, and
-# libvirtd running at boot. The z- prefix runs it after the hooks of the libvirt
-# packages themselves.
+# libvirtd started when a program connects to it, and at boot only for virtual
+# machines that start with the computer (biglinux-libvirt-autostart.path). The z-
+# prefix runs it after the hooks of the libvirt packages themselves.
 
 network=/etc/libvirt/qemu/networks/default.xml
 
@@ -43,12 +44,13 @@ if [[ -e /etc/qemu/bridge.conf ]] && ! grep -qx 'allow all' /etc/qemu/bridge.con
     echo 'allow all' >> /etc/qemu/bridge.conf
 fi
 
-systemctl enable --now libvirtd.service
+systemctl enable --now libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
+systemctl enable --now biglinux-libvirt-autostart.path
 
 # Define the default network if libvirt does not know it, then keep it active and
-# started at boot. In a chroot (an image build) libvirtd is not running and virsh has
-# nothing to talk to.
-if systemctl is-active --quiet libvirtd.service && [[ -e $network ]]; then
+# started with libvirtd. In a chroot (an image build) the socket is not listening
+# and virsh has nothing to talk to.
+if systemctl is-active --quiet libvirtd.socket && [[ -e $network ]]; then
     LANG=C virsh net-info default > /dev/null 2>&1 || LANG=C virsh net-define "$network" > /dev/null
     info=$(LANG=C virsh net-info default)
     [[ $info =~ Active:[[:space:]]+yes ]] || LANG=C virsh net-start default > /dev/null

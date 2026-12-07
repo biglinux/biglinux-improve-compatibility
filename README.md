@@ -20,6 +20,8 @@ sudo pacman -S biglinux-improve-compatibility
 | `usr/share/libalpm/scripts/` | The scripts those hooks run |
 | `usr/lib/systemd/*/*.d/`, `usr/lib/systemd/*.conf.d/` | Drop-ins that change units and settings of other packages |
 | `usr/lib/systemd/system/`, `usr/lib/systemd/user/` | Units of this package |
+| `usr/lib/udev/rules.d/` | udev rules that start a service when its device appears |
+| `usr/lib/biglinux-improve-compatibility/` | Helpers the units run |
 | `usr/share/systemd/user/` | User units another package stopped shipping, kept so sessions running across that upgrade survive it (`plasma-workspace-x11.target`, removed by Plasma 6.8) |
 | `usr/bin/`, `usr/lib/init/`, `lib/lsb/` | Boot helpers and the Debian init-system-helpers |
 | `usr/local/bin/` | Wrappers found before `/usr/bin` in `PATH` |
@@ -72,9 +74,9 @@ Each has a `-remove` twin.
 
 | Hook | Runs | What it does |
 |---|---|---|
-| `biglinux-docker`, `-docker-remove` | after `docker` is installed; before removal | Adds every person to the `docker` group and starts Docker; undoes it |
+| `biglinux-docker`, `-docker-remove` | after `docker` is installed; before removal | Adds every person to the `docker` group and has Docker start on demand (below); undoes it |
 | `biglinux-virtualbox`, `-virtualbox-remove` | after `virtualbox` is installed; after removal | Adds every person to `vboxusers`, which VirtualBox requires for USB devices, and loads the modules; undoes it |
-| `z-biglinux-virt-manager-config-install`, `-remove` | after `libvirt`, `virt-manager` or `biglinux-virt-manager-config` is installed; before `libvirt` or `biglinux-virt-manager-config` is removed | Group membership, a default network that avoids the host's subnet, bridging and libvirtd at boot; the removal restores the network saved before the change. The `z-` prefix runs it after the libvirt packages' own hooks |
+| `z-biglinux-virt-manager-config-install`, `-remove` | after `libvirt`, `virt-manager` or `biglinux-virt-manager-config` is installed; before `libvirt` or `biglinux-virt-manager-config` is removed | Group membership, a default network that avoids the host's subnet, bridging and libvirtd on demand (below); the removal restores the network saved before the change. The `z-` prefix runs it after the libvirt packages' own hooks |
 | `biglinux-improve-compatibility-corectrl`, `-corectrl-remove` | after `corectrl` is installed; before removal | AMD GPU kernel parameter, a polkit rule per person and autostart; the removal keeps files a person changed |
 | `biglinux-improve-compatibility-distrobox`, `-distrobox-remove` | after `distrobox` changes; before removal | Adjusts two distrobox scripts and sets the BigLinux Arch image as default container |
 | `biglinux-improve-compatibility-netspeed` | after the network speed widget changes | Declares the package structure its metadata omits, so Plasma 6 lists it |
@@ -82,6 +84,20 @@ Each has a `-remove` twin.
 | `biglinux-rtl88x2bu`, `-rtl88x2bu-remove` | after `rtl88x2bu-dkms-git` is installed; after removal | Blacklists the in-kernel `rtw88_8822bu` driver in favor of the DKMS one |
 | `code-insiders-focus-wayland-install`, `-remove` | after `code-insiders-bin` changes; before this package is removed | Points the VS Code Insiders menu entry at its `/usr/local/bin` wrapper |
 | `biglinux-improve-compatibility-repositories` | after this package changes | Keeps `pacman.conf` on the current BigLinux repositories; the script's header lists every rule |
+
+### Services started on demand
+
+These services ran from boot to shutdown whether anything used them. They start when they are needed instead; nothing is stopped while it runs.
+
+| Service | Starts when | Through |
+|---|---|---|
+| ModemManager | a modem is connected, or a program asks for it on D-Bus | `90-biglinux-modemmanager.rules`; hook `biglinux-modemmanager` disables it at boot after `modemmanager` is installed |
+| Docker | its socket is used, and at boot only for containers whose restart policy is `always` or `unless-stopped` | `docker.socket`, `biglinux-docker-containers.service` |
+| libvirtd | a program connects to it (it leaves after two idle minutes), and at boot only for virtual machines that start with the computer | its sockets, `biglinux-libvirt-autostart.path` |
+
+`usr/share/libalpm/scripts/biglinux-services-on-demand` moves a machine that started them at boot, once, when this package is installed or upgraded (`/var/lib/biglinux-improve-compatibility/services-on-demand` records it). Removing this package puts Docker back at boot where containers need it.
+
+Two services stay at boot. Samba: sharing a folder from the file manager (`net usershare add` with an access list of names) needs smbd running to look the names up, so the share cannot be what starts it. CUPS: with `Browsing Yes`, the default in `cupsd.conf`, cupsd leaves `/var/cache/cups/org.cups.cupsd` for `cups.path` and never leaves when idle.
 
 ## Settings for other packages
 
@@ -122,4 +138,10 @@ Only `usr/bin/jnlp-check` shows text. Its catalogs live in `locale/`, one per la
 
 ```sh
 python -m unittest discover -s tests
+```
+
+`systemd-exposure.json` pins the `systemd-analyze security` score of each system service this package ships that runs as root; a change that raises a service's exposure above its pinned score fails review:
+
+```sh
+systemd-analyze security --offline=true biglinux-improve-compatibility/usr/lib/systemd/system/biglinux-docker-containers.service
 ```
