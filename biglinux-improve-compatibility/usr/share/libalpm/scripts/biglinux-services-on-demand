@@ -28,7 +28,7 @@ fi
 # Disabling libvirtd.service disables its sockets too (Also=).
 if systemctl is-enabled --quiet libvirtd.service; then
     systemctl disable libvirtd.service
-    systemctl enable libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket biglinux-libvirt-autostart.path
+    systemctl enable libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket biglinux-libvirt-autostart.service
 fi
 
 mkdir -p "${marker%/*}"

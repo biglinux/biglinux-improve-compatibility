@@ -3,7 +3,7 @@
 # it is installed (z-biglinux-virt-manager-config-install.hook): group membership,
 # a default NAT network that does not collide with the host's own, bridging, and
 # libvirtd started when a program connects to it, and at boot only for virtual
-# machines that start with the computer (biglinux-libvirt-autostart.path). The z-
+# machines that start with the computer (biglinux-libvirt-autostart.service). The z-
 # prefix runs it after the hooks of the libvirt packages themselves.
 
 network=/etc/libvirt/qemu/networks/default.xml
@@ -45,7 +45,7 @@ if [[ -e /etc/qemu/bridge.conf ]] && ! grep -qx 'allow all' /etc/qemu/bridge.con
 fi
 
 systemctl enable --now libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
-systemctl enable --now biglinux-libvirt-autostart.path
+systemctl enable biglinux-libvirt-autostart.service
 
 # Define the default network if libvirt does not know it, then keep it active and
 # started with libvirtd. In a chroot (an image build) the socket is not listening

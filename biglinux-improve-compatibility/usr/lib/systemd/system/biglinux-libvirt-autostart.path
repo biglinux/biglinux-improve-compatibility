@@ -1,9 +1,0 @@
-[Unit]
-Description=Start libvirt at boot for the virtual machines that start with the computer
-
-[Path]
-PathExistsGlob=/etc/libvirt/qemu/autostart/*.xml
-Unit=libvirtd.service
-
-[Install]
-WantedBy=multi-user.target

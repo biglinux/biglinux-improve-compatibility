@@ -95,7 +95,7 @@ These services ran from boot to shutdown whether anything used them. They start 
 | Samba (`smb`, `nmb`) | a folder is shared: BigFiles and Dolphin share it while Samba is stopped and start it, and `biglinux-samba-shares.path` starts it at boot while any folder is shared | hook `biglinux-samba` after `manjaro-settings-samba` enables them at install. Left at boot with GNOME, whose Nautilus cannot start it, and on a machine that shares a section of `smb.conf` or gives an account a Samba password for `[homes]` |
 | CUPS | a program opens its socket or a job waits in the spool, or a printer is plugged in | `cups.socket`, `cups.path`, `printer.target`; hook `biglinux-cups` after `cups` is installed. On a machine without a printer `cupsd.conf` gets `Browsing No` and `WebInterface No`, without which cupsd never leaves, and `cups-browsed` stops starting at boot. A machine with a printer keeps CUPS as it is |
 | Docker | its socket is used, and at boot only for containers whose restart policy is `always` or `unless-stopped` | `docker.socket`, `biglinux-docker-containers.service` |
-| libvirtd | a program connects to it (it leaves after two idle minutes), and at boot only for virtual machines that start with the computer | its sockets, `biglinux-libvirt-autostart.path` |
+| libvirtd | a program connects to it (it leaves after two idle minutes), and at boot only for virtual machines that start with the computer | its sockets, `biglinux-libvirt-autostart.service` |
 
 `usr/share/libalpm/scripts/biglinux-services-on-demand` moves a machine that started them at boot, once, when this package is installed or upgraded (`/var/lib/biglinux-improve-compatibility/services-on-demand` records it). Removing this package puts Samba and Docker back at boot where shares or containers need them.
 
@@ -143,5 +143,5 @@ python -m unittest discover -s tests
 `systemd-exposure.json` pins the `systemd-analyze security` score of each system service this package ships that runs as root; a change that raises a service's exposure above its pinned score fails review:
 
 ```sh
-systemd-analyze security --offline=true biglinux-improve-compatibility/usr/lib/systemd/system/biglinux-docker-containers.service
+systemd-analyze security --offline=true biglinux-improve-compatibility/usr/lib/systemd/system/biglinux-{docker-containers,libvirt-autostart}.service
 ```

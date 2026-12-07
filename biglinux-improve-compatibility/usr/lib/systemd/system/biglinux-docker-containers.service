@@ -1,6 +1,6 @@
 [Unit]
 Description=Start Docker at boot for the containers that start with it
-ConditionPathIsDirectory=/var/lib/docker/containers
+ConditionPathExists=/usr/bin/dockerd
 
 # Reads the containers' settings and asks systemd over its private socket to
 # start Docker; nothing else.
@@ -11,7 +11,7 @@ ExecStart=/usr/bin/systemctl start --no-block docker.service
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=yes
+ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateNetwork=yes

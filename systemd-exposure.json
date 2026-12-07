@@ -1,3 +1,4 @@
 {
-  "biglinux-docker-containers.service": 0.7
+  "biglinux-docker-containers.service": 0.8,
+  "biglinux-libvirt-autostart.service": 0.7
 }

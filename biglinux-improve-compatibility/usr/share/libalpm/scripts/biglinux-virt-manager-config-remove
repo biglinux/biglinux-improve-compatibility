@@ -23,5 +23,5 @@ if [[ -e /etc/qemu/bridge.conf ]]; then
 fi
 
 if [[ -e /usr/lib/systemd/system/libvirtd.service ]]; then
-    systemctl disable --now biglinux-libvirt-autostart.path libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
+    systemctl disable --now biglinux-libvirt-autostart.service libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket
 fi
