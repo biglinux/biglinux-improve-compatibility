@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Install
+Type = Package
+Target = cups
+
+[Action]
+Description = Starting CUPS only when a program prints
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/biglinux-cups-on-demand

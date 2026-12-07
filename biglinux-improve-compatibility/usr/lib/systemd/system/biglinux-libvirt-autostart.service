@@ -1,0 +1,39 @@
+[Unit]
+Description=Start libvirt at boot for the virtual machines that start with the computer
+ConditionPathExistsGlob=/etc/libvirt/qemu/autostart/*.xml
+
+# Asks systemd over its private socket to start libvirtd, once at boot: a
+# trigger that stayed would start it again, and its guests with it, after it
+# leaves idle.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start --no-block libvirtd.service
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

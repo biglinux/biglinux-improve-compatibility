@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Install
+Type = Package
+Target = modemmanager
+
+[Action]
+Description = Starting ModemManager only when a modem is connected
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/biglinux-modemmanager-on-demand

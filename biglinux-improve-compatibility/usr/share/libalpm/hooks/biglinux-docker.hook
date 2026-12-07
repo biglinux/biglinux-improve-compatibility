@@ -4,6 +4,6 @@ Type = Package
 Target = docker
 
 [Action]
-Description = Adding users to the docker group and starting Docker
+Description = Adding users to the docker group
 When = PostTransaction
 Exec = /usr/share/libalpm/scripts/biglinux-install-docker

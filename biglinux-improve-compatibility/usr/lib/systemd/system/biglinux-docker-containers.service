@@ -1,0 +1,39 @@
+[Unit]
+Description=Start Docker at boot for the containers that start with it
+ConditionPathExists=/usr/bin/dockerd
+
+# Reads the containers' settings and asks systemd over its private socket to
+# start Docker; nothing else.
+[Service]
+Type=oneshot
+ExecCondition=/usr/lib/biglinux-improve-compatibility/docker-restarts-containers
+ExecStart=/usr/bin/systemctl start --no-block docker.service
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

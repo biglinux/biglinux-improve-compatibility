@@ -1,8 +1,9 @@
 #!/bin/bash
-# Lets every person on the machine use Docker without sudo, and starts it, right
-# after the docker package is installed (biglinux-docker.hook). Membership of the
-# docker group is what grants access to /run/docker.sock; it takes effect at the
-# next login.
+# Lets every person on the machine use Docker without sudo, right after the docker
+# package is installed (biglinux-docker.hook). Membership of the docker group is
+# what grants access to /run/docker.sock; it takes effect at the next login.
+# Docker starts when its socket is first used, and at boot only for containers
+# that start with it (biglinux-docker-containers.service).
 
 # docker's sysusers.d entry normally creates the group already.
 getent group docker > /dev/null || groupadd docker
@@ -14,4 +15,5 @@ while IFS=: read -r user _ uid _; do
     usermod -aG docker "$user"
 done < /etc/passwd
 
-systemctl enable --now docker.service
+systemctl enable --now docker.socket
+systemctl enable biglinux-docker-containers.service

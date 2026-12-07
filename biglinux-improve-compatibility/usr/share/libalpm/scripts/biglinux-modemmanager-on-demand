@@ -1,0 +1,10 @@
+#!/bin/bash
+# ModemManager starts when a modem appears (90-biglinux-modemmanager.rules), not
+# at boot: run when modemmanager is installed (biglinux-modemmanager.hook) and
+# once on machines that started it at boot (biglinux-services-on-demand).
+# Disabling also drops the D-Bus alias, so the alias is put back for programs
+# that ask for ModemManager by its bus name.
+
+systemctl disable ModemManager.service
+ln -sf /usr/lib/systemd/system/ModemManager.service \
+    /etc/systemd/system/dbus-org.freedesktop.ModemManager1.service
