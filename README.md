@@ -92,12 +92,12 @@ These services ran from boot to shutdown whether anything used them. They start 
 | Service | Starts when | Through |
 |---|---|---|
 | ModemManager | a modem is connected, or a program asks for it on D-Bus | `90-biglinux-modemmanager.rules`; hook `biglinux-modemmanager` disables it at boot after `modemmanager` is installed |
+| Samba (`smb`, `nmb`) | a folder is shared: BigFiles and Dolphin share it while Samba is stopped and start it, and `biglinux-samba-shares.path` starts it at boot while any folder is shared | hook `biglinux-samba` after `manjaro-settings-samba` enables them at install. Left at boot with GNOME, whose Nautilus cannot start it, and on a machine that shares a section of `smb.conf` or gives an account a Samba password for `[homes]` |
+| CUPS | a program opens its socket or a job waits in the spool, or a printer is plugged in | `cups.socket`, `cups.path`, `printer.target`; hook `biglinux-cups` after `cups` is installed. On a machine without a printer `cupsd.conf` gets `Browsing No` and `WebInterface No`, without which cupsd never leaves, and `cups-browsed` stops starting at boot. A machine with a printer keeps CUPS as it is |
 | Docker | its socket is used, and at boot only for containers whose restart policy is `always` or `unless-stopped` | `docker.socket`, `biglinux-docker-containers.service` |
 | libvirtd | a program connects to it (it leaves after two idle minutes), and at boot only for virtual machines that start with the computer | its sockets, `biglinux-libvirt-autostart.path` |
 
-`usr/share/libalpm/scripts/biglinux-services-on-demand` moves a machine that started them at boot, once, when this package is installed or upgraded (`/var/lib/biglinux-improve-compatibility/services-on-demand` records it). Removing this package puts Docker back at boot where containers need it.
-
-Two services stay at boot. Samba: sharing a folder from the file manager (`net usershare add` with an access list of names) needs smbd running to look the names up, so the share cannot be what starts it. CUPS: with `Browsing Yes`, the default in `cupsd.conf`, cupsd leaves `/var/cache/cups/org.cups.cupsd` for `cups.path` and never leaves when idle.
+`usr/share/libalpm/scripts/biglinux-services-on-demand` moves a machine that started them at boot, once, when this package is installed or upgraded (`/var/lib/biglinux-improve-compatibility/services-on-demand` records it). Removing this package puts Samba and Docker back at boot where shares or containers need them.
 
 ## Settings for other packages
 

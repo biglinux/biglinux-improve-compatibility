@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Install
+Type = Package
+Target = manjaro-settings-samba
+
+[Action]
+Description = Starting Samba only when a folder is shared
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/biglinux-samba-on-demand
