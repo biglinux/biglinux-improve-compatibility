@@ -25,8 +25,12 @@ class SambaPasswordTests(unittest.TestCase):
         self.calls = self.root / "calls"
         # The test runs unprivileged, with stand-ins on its own PATH.
         source = HELPER.read_text()
-        source = source.replace("export LC_ALL=C PATH=/usr/bin", "export LC_ALL=C")
-        source = source.replace("((EUID == 0)) ||", "true ||")
+        for production, test in (
+            ("export LC_ALL=C PATH=/usr/bin", "export LC_ALL=C"),
+            ("((EUID == 0)) ||", "true ||"),
+        ):
+            self.assertIn(production, source)
+            source = source.replace(production, test)
         self.helper = self.root / "samba-password"
         self.helper.write_text(source)
         # Stand-ins record their argv and stdin; pdbedit lists $ACCOUNTS.
@@ -61,12 +65,17 @@ class SambaPasswordTests(unittest.TestCase):
     def recorded(self):
         return self.calls.read_text() if self.calls.exists() else ""
 
+    def refused(self, why, *args, stdin="", env=None):
+        result = self.run_helper(*args, stdin=stdin, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(why, result.stderr)
+
     def test_needs_pkexec(self):
         env = dict(self.env)
         del env["PKEXEC_UID"]
-        self.assertNotEqual(self.run_helper("status", env=env).returncode, 0)
+        self.refused("run it through pkexec", "status", env=env)
         env["PKEXEC_UID"] = "0; id"
-        self.assertNotEqual(self.run_helper("status", env=env).returncode, 0)
+        self.refused("run it through pkexec", "status", env=env)
 
     def test_status_names_the_caller(self):
         hash_ = "X" * 32
@@ -83,23 +92,28 @@ class SambaPasswordTests(unittest.TestCase):
                 self.assertEqual(result.stdout, f"{answer}\n")
 
     def test_set_changes_only_the_caller(self):
-        result = self.run_helper("set", "ana", stdin="segredo 1\n")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            self.recorded(),
-            f"smbpasswd -s -a {self.user}\nsegredo 1\nsegredo 1\nsmbpasswd -e {self.user}\n",
-        )
+        # Kept as typed: spaces at the ends, a backslash, 254 bytes at most.
+        for password in (" segredo \\1 ", "x" * 254):
+            with self.subTest(length=len(password)):
+                self.calls.unlink(missing_ok=True)
+                result = self.run_helper("set", "ana", stdin=f"{password}\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    self.recorded(),
+                    f"smbpasswd -s -a -- {self.user}\n{password}\n{password}\n"
+                    f"smbpasswd -e -- {self.user}\n",
+                )
 
     def test_unusable_passwords_refused(self):
-        for stdin in ("", "\n", "x" * 256 + "\n"):
+        for stdin in ("", "\n", "x" * 255 + "\n"):
             with self.subTest(length=len(stdin)):
-                self.assertNotEqual(self.run_helper("set", stdin=stdin).returncode, 0)
+                self.refused("a password of 1 to 254 characters", "set", stdin=stdin)
         self.assertEqual(self.recorded(), "")
 
     def test_unknown_command_refused(self):
         for args in (("delete",), ("--help",), ("-u",), ()):
             with self.subTest(args=args):
-                self.assertNotEqual(self.run_helper(*args).returncode, 0)
+                self.refused("usage: samba-password status|set", *args)
 
     def test_policy_names_each_command(self):
         """Guards: security refusal: pkexec picks each action by the helper's

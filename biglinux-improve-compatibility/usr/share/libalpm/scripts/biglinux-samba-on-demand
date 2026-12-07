@@ -49,8 +49,9 @@ if [[ -n $accounts ]]; then
     exit 0
 fi
 
-systemctl disable smb.service nmb.service
+# The path unit first: Samba is never left with neither.
 systemctl enable biglinux-samba-shares.path
+systemctl disable smb.service nmb.service
 remember
 
 # Started now too, so a folder shared before the next boot starts Samba without

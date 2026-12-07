@@ -77,8 +77,8 @@ class SambaOnDemandTests(unittest.TestCase):
     def test_stock_machine_moves(self):
         self.assertEqual(
             self.run_script(),
-            (["systemctl disable smb.service nmb.service",
-              "systemctl enable biglinux-samba-shares.path"], True),
+            (["systemctl enable biglinux-samba-shares.path",
+              "systemctl disable smb.service nmb.service"], True),
         )
 
     def test_gnome_waits_for_sharing(self):
