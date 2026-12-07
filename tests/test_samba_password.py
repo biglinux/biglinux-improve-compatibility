@@ -8,11 +8,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
-HELPER = (
-    Path(__file__).resolve().parents[1]
-    / "biglinux-improve-compatibility/usr/lib/biglinux-improve-compatibility/samba-password"
-)
+ROOT = Path(__file__).resolve().parents[1] / "biglinux-improve-compatibility"
+HELPER = ROOT / "usr/lib/biglinux-improve-compatibility/samba-password"
+POLICY = ROOT / "usr/share/polkit-1/actions/br.com.biglinux.samba-password.policy"
 
 
 class SambaPasswordTests(unittest.TestCase):
@@ -23,9 +23,15 @@ class SambaPasswordTests(unittest.TestCase):
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         self.calls = self.root / "calls"
-        # Stand-ins record their argv and stdin; pdbedit knows only "ana".
+        # The test runs unprivileged, with stand-ins on its own PATH.
+        source = HELPER.read_text()
+        source = source.replace("export LC_ALL=C PATH=/usr/bin", "export LC_ALL=C")
+        source = source.replace("((EUID == 0)) ||", "true ||")
+        self.helper = self.root / "samba-password"
+        self.helper.write_text(source)
+        # Stand-ins record their argv and stdin; pdbedit lists $ACCOUNTS.
         for name, body in {
-            "pdbedit": '[ "$2" = ana ]',
+            "pdbedit": 'printf "%s" "$ACCOUNTS"',
             "smbpasswd": 'cat >> "$CALLS"',
         }.items():
             stub = bin_dir / name
@@ -43,7 +49,7 @@ class SambaPasswordTests(unittest.TestCase):
 
     def run_helper(self, *args, stdin="", env=None):
         return subprocess.run(
-            ["bash", str(HELPER), *args],
+            ["bash", str(self.helper), *args],
             input=stdin,
             capture_output=True,
             text=True,
@@ -63,10 +69,18 @@ class SambaPasswordTests(unittest.TestCase):
         self.assertNotEqual(self.run_helper("status", env=env).returncode, 0)
 
     def test_status_names_the_caller(self):
-        result = self.run_helper("status", "ana")
-        self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "unset\n")
-        self.assertIn(f"pdbedit -u {self.user}", self.recorded())
+        hash_ = "X" * 32
+        for listing, answer in (
+            (f"ana:1001:{hash_}:ABCD:[U          ]:LCT-1:\n", "unset"),
+            (f"{self.user}:{self.uid}:{hash_}:ABCD:[U          ]:LCT-1:\n", "set"),
+            (f"{self.user}:{self.uid}:{hash_}:ABCD:[DU         ]:LCT-1:\n", "unset"),
+            (f"{self.user}:{self.uid}:{hash_}:{hash_}:[NU         ]:LCT-1:\n", "unset"),
+        ):
+            with self.subTest(answer=answer, listing=listing[:12]):
+                env = dict(self.env, ACCOUNTS=listing)
+                result = self.run_helper("status", "ana", env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"{answer}\n")
 
     def test_set_changes_only_the_caller(self):
         result = self.run_helper("set", "ana", stdin="segredo 1\n")
@@ -83,8 +97,32 @@ class SambaPasswordTests(unittest.TestCase):
         self.assertEqual(self.recorded(), "")
 
     def test_unknown_command_refused(self):
-        self.assertNotEqual(self.run_helper("delete").returncode, 0)
-        self.assertNotEqual(self.run_helper().returncode, 0)
+        for args in (("delete",), ("--help",), ("-u",), ()):
+            with self.subTest(args=args):
+                self.assertNotEqual(self.run_helper(*args).returncode, 0)
+
+    def test_policy_names_each_command(self):
+        """Guards: security refusal: pkexec picks each action by the helper's
+        path and first argument; setting a password always asks."""
+        root = ElementTree.parse(POLICY).getroot()
+        actions = {}
+        for action in root.iter("action"):
+            notes = {a.get("key"): a.text for a in action.iter("annotate")}
+            defaults = {d.tag: d.text for d in action.find("defaults")}
+            actions[action.get("id")] = (
+                notes["org.freedesktop.policykit.exec.path"],
+                notes["org.freedesktop.policykit.exec.argv1"],
+                defaults["allow_active"],
+                defaults["allow_any"],
+            )
+        path = "/usr/lib/biglinux-improve-compatibility/samba-password"
+        self.assertEqual(
+            actions,
+            {
+                "br.com.biglinux.samba-password.status": (path, "status", "yes", "no"),
+                "br.com.biglinux.samba-password.set": (path, "set", "auth_admin", "auth_admin"),
+            },
+        )
 
 
 if __name__ == "__main__":
