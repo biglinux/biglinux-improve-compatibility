@@ -1,0 +1,23 @@
+#!/bin/bash
+# CUPS starts when a program prints or looks for a printer, not at boot, on a
+# machine with no printer: run when cups is installed (biglinux-cups.hook) and
+# once on machines that have it (biglinux-services-on-demand). cupsd leaves
+# after a minute idle only while it neither serves its web page nor announces
+# shared printers on the network, so both go off; cups-browsed, which keeps
+# cupsd running to make queues for printers it finds, stops starting at boot.
+# A machine with a printer keeps CUPS as it is.
+
+grep -qs '^<\(Default\)\?Printer ' /etc/cups/printers.conf && exit 0
+
+if [[ -e /etc/cups/cupsd.conf ]]; then
+    sed -i -e 's/^Browsing \(Yes\|On\)$/Browsing No/' \
+        -e 's/^WebInterface \(Yes\|On\)$/WebInterface No/' /etc/cups/cupsd.conf
+fi
+if [[ -e /usr/lib/systemd/system/cups-browsed.service ]]; then
+    systemctl disable cups-browsed.service
+fi
+systemctl disable cups.service
+# Disabling drops its link under printer.target, which udev reaches when a
+# printer is plugged in.
+systemctl add-wants printer.target cups.service
+systemctl enable cups.socket cups.path

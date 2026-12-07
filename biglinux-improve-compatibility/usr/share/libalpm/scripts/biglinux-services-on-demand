@@ -3,8 +3,8 @@
 # images and versions of this package started at boot start when they are
 # needed instead, as a new installation does. Nothing is stopped: a service in
 # use keeps running until the next boot, where it starts again if it is needed
-# then (a modem plugged in, a container or virtual machine that starts with the
-# computer).
+# then (a modem plugged in, a shared folder, a container or virtual machine that
+# starts with the computer).
 
 marker=/var/lib/biglinux-improve-compatibility/services-on-demand
 [[ -e $marker ]] && exit 0
@@ -12,6 +12,14 @@ marker=/var/lib/biglinux-improve-compatibility/services-on-demand
 scripts=/usr/share/libalpm/scripts
 if systemctl is-enabled --quiet ModemManager.service; then
     "$scripts/biglinux-modemmanager-on-demand"
+fi
+if systemctl is-enabled --quiet smb.service; then
+    "$scripts/biglinux-samba-on-demand"
+fi
+# A machine without a printer started CUPS at boot through its settings even
+# where cups.service was not enabled.
+if [[ -e /usr/lib/systemd/system/cups.service ]]; then
+    "$scripts/biglinux-cups-on-demand"
 fi
 if systemctl is-enabled --quiet docker.service; then
     systemctl disable docker.service

@@ -25,12 +25,15 @@ ProcessSizeMax=0'  > /etc/systemd/coredump.conf.d/custom.conf
 }
 
 pre_remove() {
-    # What started Docker at boot for its containers goes with this package:
-    # start it at boot as its package does.
+    # What started Samba and Docker at boot for shares and containers goes with
+    # this package: start them at boot as their packages do.
+    if systemctl is-enabled --quiet biglinux-samba-shares.path; then
+        systemctl enable smb.service nmb.service || true
+    fi
     if systemctl is-enabled --quiet biglinux-docker-containers.service; then
         systemctl enable docker.service || true
     fi
-    systemctl disable biglinux-docker-containers.service biglinux-libvirt-autostart.path || true
+    systemctl disable biglinux-samba-shares.path biglinux-docker-containers.service biglinux-libvirt-autostart.path || true
     systemctl disable biglinux-improve-compatibility.service || true
     systemctl disable suspend-bluetooth-fix.service || true
     systemctl disable glibc2-41-fix.path || true

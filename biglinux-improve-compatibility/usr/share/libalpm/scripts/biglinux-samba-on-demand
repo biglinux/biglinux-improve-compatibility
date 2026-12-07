@@ -1,0 +1,24 @@
+#!/bin/bash
+# Samba starts when a folder is shared (biglinux-samba-shares.path), not at
+# boot: run after manjaro-settings-samba enables smb and nmb on its install
+# (biglinux-samba.hook) and once on machines that started them at boot
+# (biglinux-services-on-demand). BigFiles and Dolphin share a folder while Samba
+# is stopped and then start it; GNOME's Nautilus cannot, so a machine with GNOME
+# keeps Samba at boot. So does a machine that shares something no share file
+# shows: a section of smb.conf that manjaro-settings-samba did not ship, or an
+# account with a Samba password for [homes].
+
+[[ -e /usr/bin/gnome-shell ]] && exit 0
+
+sections=$(testparm -s 2>/dev/null | grep '^\[')
+while read -r section; do
+    case $section in
+    '' | '[global]' | '[homes]' | '[printers]' | '[print$]') ;;
+    *) exit 0 ;;
+    esac
+done <<<"$sections"
+
+[[ -n $(pdbedit -L 2>/dev/null) ]] && exit 0
+
+systemctl disable smb.service nmb.service
+systemctl enable biglinux-samba-shares.path
