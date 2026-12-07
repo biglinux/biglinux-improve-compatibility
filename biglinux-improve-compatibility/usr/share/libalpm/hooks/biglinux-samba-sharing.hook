@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = biglinux-improve-compatibility
+Target = big-nautilus
+
+[Action]
+Description = Starting Samba only when a folder is shared
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/biglinux-samba-on-demand

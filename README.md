@@ -92,12 +92,14 @@ These services ran from boot to shutdown whether anything used them. They start 
 | Service | Starts when | Through |
 |---|---|---|
 | ModemManager | a modem is connected, or a program asks for it on D-Bus | `90-biglinux-modemmanager.rules`; hook `biglinux-modemmanager` disables it at boot after `modemmanager` is installed |
-| Samba (`smb`, `nmb`) | a folder is shared: BigFiles and Dolphin share it while Samba is stopped and start it, and `biglinux-samba-shares.path` starts it at boot while any folder is shared | hook `biglinux-samba` after `manjaro-settings-samba` enables them at install. Left at boot with GNOME, whose Nautilus cannot start it, and on a machine that shares a section of `smb.conf` or gives an account a Samba password for `[homes]` |
+| Samba (`smb`, `nmb`) | a folder is shared: BigFiles, Dolphin and big-nautilus share it while Samba is stopped and start it, and `biglinux-samba-shares.path` starts it at boot while any folder is shared | hook `biglinux-samba` after `manjaro-settings-samba` enables them at install, and `biglinux-samba-sharing` once per machine (`/var/lib/biglinux-improve-compatibility/samba-on-demand`). Left at boot with GNOME's own Nautilus, which cannot start it, on a machine that shares a section of `smb.conf` or gives an account a Samba password for `[homes]`, and while Samba cannot read its configuration |
 | CUPS | a program opens its socket or a job waits in the spool, or a printer is plugged in | `cups.socket`, `cups.path`, `printer.target`; hook `biglinux-cups` after `cups` is installed. On a machine without a printer `cupsd.conf` gets `Browsing No` and `WebInterface No`, without which cupsd never leaves, and `cups-browsed` stops starting at boot. A machine with a printer keeps CUPS as it is |
 | Docker | its socket is used, and at boot only for containers whose restart policy is `always` or `unless-stopped` | `docker.socket`, `biglinux-docker-containers.service` |
 | libvirtd | a program connects to it (it leaves after two idle minutes), and at boot only for virtual machines that start with the computer | its sockets, `biglinux-libvirt-autostart.service` |
 
 `usr/share/libalpm/scripts/biglinux-services-on-demand` moves a machine that started them at boot, once, when this package is installed or upgraded (`/var/lib/biglinux-improve-compatibility/services-on-demand` records it). Removing this package puts Samba and Docker back at boot where shares or containers need them.
+
+A folder shared without public access opens with an account's name and its Samba password. File managers set that password through `usr/lib/biglinux-improve-compatibility/samba-password`, run by `pkexec`: `status` says whether the calling account has one, without a password prompt, and `set` reads it from stdin after the administrator's password. It changes only the account that ran it.
 
 ## Settings for other packages
 
