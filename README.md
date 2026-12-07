@@ -97,7 +97,6 @@ Drop-ins change a unit or a setting of another package without editing its files
 
 ## Other parts
 
-- `biglinux-auto-pstate.service` picks the `passive` Intel or `guided` AMD pstate mode at boot unless the kernel command line sets one.
 - `biglinux-improve-compatibility.service` runs `usr/bin/biglinux-improve-compatibility` at boot.
 - `glibc2-41-fix.path` and `.service` mark the Warsaw banking module executable-stack again whenever it changes, since glibc 2.41 refuses to load it otherwise.
 - `suspend-bluetooth-fix.service` turns Bluetooth off around sleep on MediaTek MT7921 cards, which otherwise freeze when suspending.

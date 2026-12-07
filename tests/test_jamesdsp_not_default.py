@@ -86,7 +86,10 @@ class HookTests(unittest.TestCase):
     def run_hook(self, *names):
         result = subprocess.run(
             ["lua", "-", str(SCRIPT), ",".join(names)],
-            input=HARNESS, capture_output=True, text=True, check=True,
+            input=HARNESS,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         kept, replaced, before = result.stdout.splitlines()
         return kept.split(",") if kept else [], replaced == "true", before.split(",")
@@ -95,7 +98,9 @@ class HookTests(unittest.TestCase):
         subprocess.run(["luac", "-p", str(SCRIPT)], check=True)
 
     def test_drops_jamesdsp_sink(self):
-        kept, replaced, _ = self.run_hook("alsa_speaker", "jamesdsp_sink", "bluez_headset")
+        kept, replaced, _ = self.run_hook(
+            "alsa_speaker", "jamesdsp_sink", "bluez_headset"
+        )
         self.assertEqual(kept, ["alsa_speaker", "bluez_headset"])
         self.assertTrue(replaced)
 
@@ -108,12 +113,14 @@ class HookTests(unittest.TestCase):
         _, _, before = self.run_hook("alsa_speaker")
         self.assertEqual(
             sorted(before),
-            sorted([
-                "default-nodes/find-selected-default-node",
-                "default-nodes/find-stored-default-node",
-                "default-nodes/find-best-default-node",
-                "default-nodes/apply-default-node",
-            ]),
+            sorted(
+                [
+                    "default-nodes/find-selected-default-node",
+                    "default-nodes/find-stored-default-node",
+                    "default-nodes/find-best-default-node",
+                    "default-nodes/apply-default-node",
+                ]
+            ),
         )
 
 

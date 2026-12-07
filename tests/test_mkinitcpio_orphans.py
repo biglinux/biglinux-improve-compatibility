@@ -50,7 +50,11 @@ class MkinitcpioOrphanTests(unittest.TestCase):
 
     def run_cleanup(self, env=None):
         result = subprocess.run(
-            ["bash", str(self.script)], capture_output=True, text=True, timeout=10, env=env,
+            ["bash", str(self.script)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env=env,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
@@ -87,7 +91,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             (f'ALL_kver="{gone}"\nALL_kver="${{KERNEL_IMAGE}}"\n', False),
             (f'ALL_kver="/x"\nALL_kver="{gone}"\n', True),
             # A preset's own kernel comes before ALL_kver.
-            (f'ALL_kver="{gone}"\ndefault_kver="{self.root}/boot/vmlinuz-linux-big72"\n', False),
+            (
+                f'ALL_kver="{gone}"\ndefault_kver="{self.root}/boot/vmlinuz-linux-big72"\n',
+                False,
+            ),
             (f'ALL_kver="{gone}"\ndefault_kver="${{K}}"\n', False),
             (f'ALL_kver="{gone}"\ndefault_kver="{gone}-2"\n', True),
             (f'ALL_kver="{gone}"\ndefault_kver="6.12.10-1-MANJARO"\n', False),
@@ -96,7 +103,10 @@ class MkinitcpioOrphanTests(unittest.TestCase):
             # Quoted, a blank and "#" are part of the path.
             (f'ALL_kver="{gone} #2"\n', False),
             (f'ALL_kver="{gone}"\nexport ALL_kver="{kept}"\n', False),
-            (f"PRESETS=('rescue2')\nALL_kver=\"{gone}\"\nrescue2_kver=\"{kept}\"\n", False),
+            (
+                f'PRESETS=(\'rescue2\')\nALL_kver="{gone}"\nrescue2_kver="{kept}"\n',
+                False,
+            ),
             # Options may name another kernel; the template's skipped hooks do not.
             (f'ALL_kver="{gone}"\ndefault_options=("-k" "{kept}")\n', False),
             (f'ALL_kver="{gone}"\ndefault_options="--kernel={kept}"\n', False),
@@ -318,7 +328,7 @@ class MkinitcpioOrphanTests(unittest.TestCase):
     def test_images_stay_beside_a_preset_not_read(self):
         self.kernel("linux-big72")
         computed = self.root / "etc/mkinitcpio.d/computed.preset"
-        computed.write_text('PRESETS=(\'default\')\ndefault_image="${dir}/x.img"\n')
+        computed.write_text("PRESETS=('default')\ndefault_image=\"${dir}/x.img\"\n")
         orphan = self.preset("linux-big", self.root / "boot/vmlinuz-linux-big")
         image = self.root / "boot/initramfs-linux-big.img"
         self.run_cleanup()
@@ -389,7 +399,10 @@ class TriggerTests(unittest.TestCase):
         installed = Path("/usr/share/libalpm/hooks/90-mkinitcpio-install.hook")
         if not installed.exists():
             self.skipTest("mkinitcpio is not installed here")
-        ours = SOURCE.parents[1] / "hooks/80-biglinux-improve-compatibility-mkinitcpio-orphans.hook"
+        ours = (
+            SOURCE.parents[1]
+            / "hooks/80-biglinux-improve-compatibility-mkinitcpio-orphans.hook"
+        )
 
         def targets(path):
             return {

@@ -1,6 +1,4 @@
 post_install() {
-    systemctl enable biglinux-auto-pstate.service || true
-    systemctl start biglinux-auto-pstate.service || true
     systemctl enable biglinux-improve-compatibility.service || true
     systemctl start biglinux-improve-compatibility.service || true
     systemctl enable suspend-bluetooth-fix.service || true
@@ -25,7 +23,6 @@ ProcessSizeMax=0'  > /etc/systemd/coredump.conf.d/custom.conf
 }
 
 pre_remove() {
-    systemctl disable biglinux-auto-pstate.service || true
     systemctl disable biglinux-improve-compatibility.service || true
     systemctl disable suspend-bluetooth-fix.service || true
     systemctl disable glibc2-41-fix.path || true
@@ -36,6 +33,11 @@ pre_remove() {
 
 
 pre_upgrade() {
+    # Versions before this one picked the pstate mode, which auto-rules-io
+    # does; disable their unit while its file, which holds [Install], exists.
+    if [[ -e /usr/lib/systemd/system/biglinux-auto-pstate.service ]]; then
+        systemctl disable biglinux-auto-pstate.service || true
+    fi
     # Disable the old user unit before package replacement to avoid stale links
     # during the remove/install phase of an upgrade transaction.
     if [[ -e /usr/lib/systemd/user/big-execute-after-user-login.service ]]; then
@@ -45,8 +47,6 @@ pre_upgrade() {
 
 
 post_upgrade() {
-    systemctl enable biglinux-auto-pstate.service || true
-    systemctl start biglinux-auto-pstate.service || true
     # Versions before this one linked the unit under default.target.
     if [[ -L /etc/systemd/user/default.target.wants/jamesdsp-autostart.service ]]; then
         systemctl --global reenable jamesdsp-autostart.service || true
