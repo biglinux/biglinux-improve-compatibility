@@ -30,6 +30,8 @@ pre_remove() {
     if systemctl is-enabled --quiet biglinux-samba-shares.path; then
         systemctl enable smb.service nmb.service || true
     fi
+    # A reinstall decides again (biglinux-samba-on-demand).
+    rm -f /var/lib/biglinux-improve-compatibility/samba-on-demand
     if systemctl is-enabled --quiet biglinux-docker-containers.service; then
         systemctl enable docker.service || true
     fi

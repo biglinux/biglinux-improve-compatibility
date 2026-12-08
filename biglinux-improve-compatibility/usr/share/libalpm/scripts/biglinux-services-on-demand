@@ -13,9 +13,6 @@ scripts=/usr/share/libalpm/scripts
 if systemctl is-enabled --quiet ModemManager.service; then
     "$scripts/biglinux-modemmanager-on-demand"
 fi
-if systemctl is-enabled --quiet smb.service; then
-    "$scripts/biglinux-samba-on-demand"
-fi
 # A machine without a printer started CUPS at boot through its settings even
 # where cups.service was not enabled.
 if [[ -e /usr/lib/systemd/system/cups.service ]]; then

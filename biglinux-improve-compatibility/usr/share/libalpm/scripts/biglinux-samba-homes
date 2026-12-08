@@ -1,0 +1,18 @@
+#!/bin/bash
+# A Samba password opens the folders a person shares, never their whole home
+# folder: the stock smb.conf's [homes] is made unavailable. A [homes] that
+# already says whether it is available keeps that choice. Samba reads section
+# names and keys in any case.
+set -euo pipefail
+
+conf=/etc/samba/smb.conf
+# Samba ends a section's name at its first ']' and ignores what follows.
+header='^[[:space:]]*\[homes\]'
+[[ -f $conf ]] || exit 0
+grep -qi "$header" "$conf" || exit 0
+decided=$(header=$header awk '
+    { line = tolower($0) }
+    line ~ /^[[:space:]]*\[/ { homes = (line ~ ENVIRON["header"]); next }
+    homes && line ~ /^[[:space:]]*available[[:space:]]*=/ { print "yes"; exit }' "$conf")
+[[ -z $decided ]] || exit 0
+sed -i "/$header/Ia\\   available = no" "$conf"
