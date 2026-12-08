@@ -49,14 +49,14 @@ if [[ -n $accounts ]]; then
     exit 0
 fi
 
-# The path unit first: Samba is never left with neither.
+# The path unit first, enabled and, on a running system, started: Samba is
+# never left with neither, and a start that fails leaves the decision for the
+# next run. Started now, a folder shared before the next boot starts Samba
+# without asking for a password; a chroot (an ISO build, an installation) has
+# no systemd to start it.
 systemctl enable biglinux-samba-shares.path
-systemctl disable smb.service nmb.service
-remember
-
-# Started now too, so a folder shared before the next boot starts Samba without
-# asking for a password; a chroot (an ISO build, an installation) has no
-# systemd to start it.
 if [[ -d /run/systemd/system ]] && ! systemd-detect-virt --quiet --chroot; then
     systemctl start biglinux-samba-shares.path
 fi
+systemctl disable smb.service nmb.service
+remember

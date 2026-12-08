@@ -38,7 +38,12 @@ class SambaOnDemandTests(unittest.TestCase):
         self.bin.mkdir()
         self.calls = self.root / "calls"
         self.place("/usr/lib/systemd/system/smb.service")
-        self.stub("systemctl", 'echo "systemctl $*" >> "$CALLS"\n[ "$1" != is-enabled ] || [ -n "$SMB_ENABLED" ]')
+        self.stub(
+            "systemctl",
+            'echo "systemctl $*" >> "$CALLS"\n'
+            '[ "$1" != start ] || [ -z "$START_FAILS" ] || exit 1\n'
+            '[ "$1" != is-enabled ] || [ -n "$SMB_ENABLED" ]',
+        )
         self.stub("systemd-detect-virt", "exit 1")
         self.stub("testparm", 'printf "%s" "$CONFIG"; exit "${TESTPARM_STATUS:-0}"')
         self.stub("pdbedit", 'printf "%s" "$ACCOUNTS"')
@@ -108,10 +113,33 @@ class SambaOnDemandTests(unittest.TestCase):
         changes, _ = self.run_script("--samba-installed")
         self.assertIn("systemctl disable smb.service nmb.service", changes)
 
+    def test_failed_start_decides_later(self):
+        self.place("/run/systemd/system/.keep")
+        env = {
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "CALLS": str(self.calls),
+            "SMB_ENABLED": "1",
+            "CONFIG": STOCK,
+            "ACCOUNTS": "",
+            "START_FAILS": "1",
+        }
+        result = subprocess.run(
+            ["bash", str(self.script)], env=env, capture_output=True, text=True,
+            check=False, timeout=30,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("disable smb.service", self.calls.read_text())
+        self.assertFalse(Path(f"{self.root}{PROBES[0]}").exists())
+
     def test_started_where_systemd_runs(self):
         self.place("/run/systemd/system/.keep")
         changes, _ = self.run_script()
-        self.assertEqual(changes[-1], "systemctl start biglinux-samba-shares.path")
+        self.assertEqual(
+            changes,
+            ["systemctl enable biglinux-samba-shares.path",
+             "systemctl start biglinux-samba-shares.path",
+             "systemctl disable smb.service nmb.service"],
+        )
 
 
 if __name__ == "__main__":

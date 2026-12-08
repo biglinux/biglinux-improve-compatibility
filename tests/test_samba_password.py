@@ -79,8 +79,11 @@ class SambaPasswordTests(unittest.TestCase):
 
     def test_status_names_the_caller(self):
         hash_ = "X" * 32
+        empty = "31D6CFE0D16AE931B73C59D7E0C089C0"
+        other = f"{self.user}x"
         for listing, answer in (
-            (f"ana:1001:{hash_}:ABCD:[U          ]:LCT-1:\n", "unset"),
+            (f"{other}:1001:{hash_}:ABCD:[U          ]:LCT-1:\n", "unset"),
+            (f"{self.user}:{self.uid}:{hash_}:{empty}:[U          ]:LCT-1:\n", "unset"),
             (f"{self.user}:{self.uid}:{hash_}:ABCD:[U          ]:LCT-1:\n", "set"),
             (f"{self.user}:{self.uid}:{hash_}:ABCD:[DU         ]:LCT-1:\n", "unset"),
             (f"{self.user}:{self.uid}:{hash_}:{hash_}:[NU         ]:LCT-1:\n", "unset"),

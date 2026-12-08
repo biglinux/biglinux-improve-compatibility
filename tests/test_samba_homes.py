@@ -48,6 +48,8 @@ class SambaHomesTests(unittest.TestCase):
         self.assertEqual(self.run_on(once), once)
         upper = self.run_on(STOCK.replace("[homes]", "[HOMES]"))
         self.assertIn("[HOMES]\n   available = no\n", upper)
+        noted = self.run_on(STOCK.replace("[homes]", "[homes] ; personal"))
+        self.assertIn("[homes] ; personal\n   available = no\n", noted)
 
     def test_chosen_availability_kept(self):
         for text in (

@@ -6,7 +6,8 @@
 set -euo pipefail
 
 conf=/etc/samba/smb.conf
-header='^[[:space:]]*\[homes\][[:space:]]*$'
+# Samba ends a section's name at its first ']' and ignores what follows.
+header='^[[:space:]]*\[homes\]'
 [[ -f $conf ]] || exit 0
 grep -qi "$header" "$conf" || exit 0
 decided=$(header=$header awk '
