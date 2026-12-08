@@ -101,6 +101,8 @@ These services ran from boot to shutdown whether anything used them. They start 
 
 A folder shared without public access opens with an account's name and its Samba password. File managers set that password through `usr/lib/biglinux-improve-compatibility/samba-password`, run by `pkexec`: `status` says whether the calling account has one, without a password prompt, and `set` reads it from stdin after the administrator's password. It changes only the account that ran it.
 
+Such a password must not open the whole home folder: the hook `biglinux-samba-homes` makes the stock `[homes]` of `/etc/samba/smb.conf` unavailable (`available = no`) when `manjaro-settings-samba` or this package is installed or upgraded, unless `[homes]` already says whether it is available.
+
 ## Settings for other packages
 
 Drop-ins change a unit or a setting of another package without editing its files, so `pacman -Qkk` stays clean and the change survives that package's upgrades. Drop-ins are merged by file name across `/etc`, `/run` and `/usr/lib`, and every drop-in overrides the main file: to change one of these settings locally, use `systemctl edit` for a unit, or a file in `/etc/systemd/logind.conf.d/` named `50-biglinux.conf` or sorting after it.

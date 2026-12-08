@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = manjaro-settings-samba
+Target = biglinux-improve-compatibility
+
+[Action]
+Description = Keeping home folders off the network
+When = PostTransaction
+Exec = /usr/share/libalpm/scripts/biglinux-samba-homes
