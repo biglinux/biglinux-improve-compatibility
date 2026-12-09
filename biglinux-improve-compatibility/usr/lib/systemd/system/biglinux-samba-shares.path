@@ -1,9 +1,0 @@
-[Unit]
-Description=Start Samba when a folder is shared
-
-[Path]
-PathExistsGlob=/var/lib/samba/usershare/*
-Unit=biglinux-samba-shares.target
-
-[Install]
-WantedBy=multi-user.target
