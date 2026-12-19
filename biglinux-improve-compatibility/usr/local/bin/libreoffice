@@ -1,0 +1,9 @@
+#!/bin/bash
+# Found before /usr/bin/libreoffice in PATH: gives LibreOffice its icons for a
+# dark background when the desktop prefers a dark color scheme.
+
+if [[ ! -v VCL_ICONS_FOR_DARK_THEME ]] && [[ $(dconf read /org/gnome/desktop/interface/color-scheme) == "'prefer-dark'" ]]; then
+    export VCL_ICONS_FOR_DARK_THEME=1
+fi
+
+exec /usr/bin/libreoffice "$@"
