@@ -80,7 +80,6 @@ Each has a `-remove` twin.
 | `biglinux-improve-compatibility-corectrl`, `-corectrl-remove` | after `corectrl` is installed; before removal | AMD GPU kernel parameter, a polkit rule per person and autostart; the removal keeps files a person changed |
 | `biglinux-improve-compatibility-distrobox`, `-distrobox-remove` | after `distrobox` changes; before removal | Adjusts two distrobox scripts and sets the BigLinux Arch image as default container |
 | `biglinux-improve-compatibility-netspeed` | after the network speed widget changes | Declares the package structure its metadata omits, so Plasma 6 lists it |
-| `biglinux-osprober` | after `os-prober` changes | Keeps Timeshift btrfs snapshots out of the GRUB menu |
 | `biglinux-rtl88x2bu`, `-rtl88x2bu-remove` | after `rtl88x2bu-dkms-git` is installed; after removal | Blacklists the in-kernel `rtw88_8822bu` driver in favor of the DKMS one |
 | `code-insiders-focus-wayland-install`, `-remove` | after `code-insiders-bin` changes; before this package is removed | Points the VS Code Insiders menu entry at its `/usr/local/bin` wrapper |
 | `biglinux-improve-compatibility-repositories` | after this package changes | Keeps `pacman.conf` on the current BigLinux repositories; the script's header lists every rule |
