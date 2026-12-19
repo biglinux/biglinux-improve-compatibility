@@ -109,6 +109,8 @@ Drop-ins change a unit or a setting of another package without editing its files
 | `user/plasma-kwin_wayland.service.d/50-biglinux.conf` | `Nice=-11` for the compositor |
 | `logind.conf.d/50-biglinux.conf` | `KillUserProcesses=yes`, `UserStopDelaySec=0` |
 
+The logind settings end a user's session processes and their user manager when their last session closes. Lingering keeps the user manager and its services running past that, and jobs a system service starts, such as cron's, belong to no session. `usr/share/polkit-1/rules.d/60-biglinux-linger.rules` asks for an administrator's password each time a user turns their own lingering on or off, so no program does it unseen; `sudo loginctl enable-linger USER` still works, and lingering turned on before stays until `sudo loginctl disable-linger USER`. To change the rule locally, add a file in `/etc/polkit-1/rules.d/` named `60-biglinux-linger.rules` or sorting before it.
+
 ## Other parts
 
 - `biglinux-improve-compatibility.service` runs `usr/bin/biglinux-improve-compatibility` at boot.
