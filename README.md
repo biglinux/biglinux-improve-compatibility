@@ -116,7 +116,7 @@ Drop-ins change a unit or a setting of another package without editing its files
 - `glibc2-41-fix.path` and `.service` mark the Warsaw banking module executable-stack again whenever it changes, since glibc 2.41 refuses to load it otherwise.
 - `suspend-bluetooth-fix.service` turns Bluetooth off around sleep on MediaTek MT7921 cards, which otherwise freeze when suspending.
 - `jamesdsp-autostart.service`, `usr/bin/biglinux-jamesdsp-autostart` and the WirePlumber script under `usr/share/wireplumber/` start JamesDSP when its autostart option is on and keep its virtual sink from becoming the default output.
-- `usr/local/bin/code`, `code-insiders` and `code-oss` raise the running VS Code window on KDE Wayland, which Electron does not do when a file is opened in it (needs `kdotool-git`); `usr/local/bin/libreoffice` sets LibreOffice's toolkit for the BigLinux desktop.
+- `usr/local/bin/code`, `code-insiders` and `code-oss` raise the running VS Code window on KDE Wayland, which Electron does not do when a file is opened in it (needs `kdotool-git`); `usr/local/bin/libreoffice` gives LibreOffice icons for a dark background when the desktop prefers a dark color scheme.
 - `usr/bin/jnlp-check` opens `.jnlp` files with Java 8, offering to install it when missing.
 - `usr/bin/deb-systemd-helper`, `deb-systemd-invoke`, `invoke-rc.d`, `service`, `update-rc.d`, `usr/lib/init/` and `lib/lsb/` come from Debian's init-system-helpers and lsb-base (copyright in `usr/share/doc/init-system-helpers/`), for the maintainer scripts of converted .deb packages.
 - `etc/ld.so.conf.d/ubuntu-compatibility.conf` adds the Debian multiarch library paths; `etc/modprobe.d/` turns on NVIDIA kernel modesetting and keeps the `ntfs3` driver off.
