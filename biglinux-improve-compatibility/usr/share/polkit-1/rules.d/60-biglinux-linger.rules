@@ -1,0 +1,9 @@
+// Lingering keeps a user's services running after their last session ends,
+// which logind.conf.d/50-biglinux.conf otherwise stops: a program must not
+// change it unseen, so each change takes an administrator's password.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.login1.set-self-linger") {
+        return polkit.Result.AUTH_ADMIN;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
