@@ -21,6 +21,7 @@ sudo pacman -S biglinux-improve-compatibility
 | `usr/lib/systemd/*/*.d/`, `usr/lib/systemd/*.conf.d/` | Drop-ins that change units and settings of other packages |
 | `usr/lib/systemd/system/`, `usr/lib/systemd/user/` | Units of this package |
 | `usr/lib/udev/rules.d/` | udev rules that start a service when its device appears |
+| `usr/share/polkit-1/rules.d/` | Who may turn on lingering |
 | `usr/lib/biglinux-improve-compatibility/` | Helpers the units run |
 | `usr/share/systemd/user/` | User units another package stopped shipping, kept so sessions running across that upgrade survive it (`plasma-workspace-x11.target`, removed by Plasma 6.8) |
 | `usr/bin/`, `usr/lib/init/`, `lib/lsb/` | Boot helpers and the Debian init-system-helpers |
@@ -28,7 +29,7 @@ sudo pacman -S biglinux-improve-compatibility
 | `etc/` | Linker paths and kernel module options |
 | `locale/` | Translation catalogs (source of `usr/share/locale/`) |
 | `pkgbuild/` | Recipe and install scriptlet |
-| `tests/` | Tests of the repository migration, legacy init, JamesDSP logic and the mkinitcpio preset cleanup |
+| `tests/` | Tests of the repository migration, legacy init, JamesDSP logic, the Java offer of `jnlp-check` and the mkinitcpio preset cleanup |
 
 ---
 
@@ -80,7 +81,6 @@ Each has a `-remove` twin.
 | `biglinux-improve-compatibility-corectrl`, `-corectrl-remove` | after `corectrl` is installed; before removal | AMD GPU kernel parameter, a polkit rule per person and autostart; the removal keeps files a person changed |
 | `biglinux-improve-compatibility-distrobox`, `-distrobox-remove` | after `distrobox` changes; before removal | Adjusts two distrobox scripts and sets the BigLinux Arch image as default container |
 | `biglinux-improve-compatibility-netspeed` | after the network speed widget changes | Declares the package structure its metadata omits, so Plasma 6 lists it |
-| `biglinux-osprober` | after `os-prober` changes | Keeps Timeshift btrfs snapshots out of the GRUB menu |
 | `biglinux-rtl88x2bu`, `-rtl88x2bu-remove` | after `rtl88x2bu-dkms-git` is installed; after removal | Blacklists the in-kernel `rtw88_8822bu` driver in favor of the DKMS one |
 | `code-insiders-focus-wayland-install`, `-remove` | after `code-insiders-bin` changes; before this package is removed | Points the VS Code Insiders menu entry at its `/usr/local/bin` wrapper |
 | `biglinux-improve-compatibility-repositories` | after this package changes | Keeps `pacman.conf` on the current BigLinux repositories; the script's header lists every rule |
@@ -109,6 +109,8 @@ Drop-ins change a unit or a setting of another package without editing its files
 | `user/plasma-plasmashell.service.d/50-biglinux.conf` | `StartLimitBurst=20`: applying a theme restarts plasmashell several times |
 | `user/plasma-kwin_wayland.service.d/50-biglinux.conf` | `Nice=-11` for the compositor |
 | `logind.conf.d/50-biglinux.conf` | `KillUserProcesses=yes`, `UserStopDelaySec=0` |
+
+The logind settings end the processes of each session but root's when it closes, a `tmux` started over SSH among them, and the user manager when the user's last session does. Lingering keeps the user manager and its services running past that, and jobs a system service starts, such as cron's, belong to no session. `usr/share/polkit-1/rules.d/60-biglinux-linger.rules` asks for an administrator's password each time a user turns their own lingering on or off, so no program does it unseen; `sudo loginctl enable-linger USER` still works, and lingering turned on before stays until `sudo loginctl disable-linger USER`. To change it locally, add a rule in `/etc/polkit-1/rules.d/`, in a file named `60-biglinux-linger.rules` or sorting before it, that returns a result for the same action: polkit reads both files, so an empty one changes nothing.
 
 ## Other parts
 

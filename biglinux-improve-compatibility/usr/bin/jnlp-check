@@ -10,11 +10,10 @@ javaws_path="/usr/lib/jvm/java-8-jre/jre/bin/javaws"
 
 # Prompt the user to install Java 8 only when javaws is missing.
 if [ ! -x "$javaws_path" ]; then
-    zenity --info --title="JAVA 8" --text $"Necessary to install <b>jre8</b>" --ok-label=$"Cancel" --extra-button=$"Install"
-    if [ "$?" = "1" ]; then
-        pamac-installer --build jre8
-        pkexec archlinux-java set java-8-jre/jre
-    fi
-else
-    "$javaws_path" "$@"
+    zenity --question --title="JAVA 8" --text $"Necessary to install <b>jre8</b>" --ok-label=$"Install" --cancel-label=$"Cancel" || exit
+    pamac-installer --build jre8
+    # Pamac's exit status does not prove that jre8 was installed.
+    [ -x "$javaws_path" ] || exit
+    pkexec archlinux-java set java-8-jre/jre
 fi
+exec "$javaws_path" "$@"
