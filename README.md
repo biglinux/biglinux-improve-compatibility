@@ -21,6 +21,7 @@ sudo pacman -S biglinux-improve-compatibility
 | `usr/lib/systemd/*/*.d/`, `usr/lib/systemd/*.conf.d/` | Drop-ins that change units and settings of other packages |
 | `usr/lib/systemd/system/`, `usr/lib/systemd/user/` | Units of this package |
 | `usr/lib/udev/rules.d/` | udev rules that start a service when its device appears |
+| `usr/share/polkit-1/rules.d/` | Who may turn on lingering |
 | `usr/lib/biglinux-improve-compatibility/` | Helpers the units run |
 | `usr/share/systemd/user/` | User units another package stopped shipping, kept so sessions running across that upgrade survive it (`plasma-workspace-x11.target`, removed by Plasma 6.8) |
 | `usr/bin/`, `usr/lib/init/`, `lib/lsb/` | Boot helpers and the Debian init-system-helpers |
@@ -28,7 +29,7 @@ sudo pacman -S biglinux-improve-compatibility
 | `etc/` | Linker paths and kernel module options |
 | `locale/` | Translation catalogs (source of `usr/share/locale/`) |
 | `pkgbuild/` | Recipe and install scriptlet |
-| `tests/` | Tests of the repository migration, legacy init, JamesDSP logic and the mkinitcpio preset cleanup |
+| `tests/` | Tests of the repository migration, legacy init, JamesDSP logic, the Java offer of `jnlp-check` and the mkinitcpio preset cleanup |
 
 ---
 
