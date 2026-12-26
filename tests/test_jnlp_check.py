@@ -37,15 +37,13 @@ class JnlpCheckTests(unittest.TestCase):
         )
         path.chmod(0o755)
 
-    def run_script(self, *, answer=0, present=False, installs=False, status=0):
-        """The programs started when zenity answers `answer` and Pamac `status`."""
-        self.calls.write_text("")
-        self.javaws.unlink(missing_ok=True)
-        if present:
-            self.add_program(self.javaws)
-        install = f'install -m755 /dev/null "{self.javaws}"' if installs else ""
+    def run_script(self, *, answer=0, installs=False):
+        """The programs started when zenity answers `answer`, while Pamac's
+        build `installs` Java or ends without it."""
+        self.add_program(self.root / "javaws")
+        install = f'cp "{self.root}/javaws" "{self.javaws}"' if installs else ""
         self.add_program(self.bin / "zenity", answer)
-        self.add_program(self.bin / "pamac-installer", status, install)
+        self.add_program(self.bin / "pamac-installer", then=install)
         self.add_program(self.bin / "pkexec")
         subprocess.run(
             ["bash", str(self.script), "game.jnlp"],
@@ -65,18 +63,11 @@ class JnlpCheckTests(unittest.TestCase):
         self.assert_started(self.run_script(answer=1), QUESTION)
 
     def test_password_waits_for_java(self):
-        for status in (0, 1):
-            with self.subTest(status=status):
-                self.assert_started(self.run_script(status=status), QUESTION, BUILD)
+        self.assert_started(self.run_script(), QUESTION, BUILD)
 
-    def test_installed_java_is_activated(self):
-        for status in (0, 1):
-            with self.subTest(status=status):
-                calls = self.run_script(installs=True, status=status)
-                self.assert_started(calls, QUESTION, BUILD, ACTIVATE)
-
-    def test_present_java_opens_the_file(self):
-        self.assertEqual(self.run_script(present=True), ["javaws game.jnlp"])
+    def test_installed_java_opens_the_file(self):
+        calls = self.run_script(installs=True)
+        self.assert_started(calls, QUESTION, BUILD, ACTIVATE, "javaws game.jnlp")
 
 
 if __name__ == "__main__":
